@@ -86,6 +86,8 @@ export interface Slot {
   // team_slots
   gender: 'F' | 'H' | null;
   filledBy: number | null; // filled_by (null = place libre)
+  isOwner?: boolean;
+  member?: { name: string; photoUrl?: string | null };
 }
 
 /** Onglet « Je recrute » : une team que j'ai créée (teams.created_by) */
@@ -104,3 +106,14 @@ export interface JoinItem {
   likers: Liker[]; // teams qui m'ont liké (id_user_to = moi)
   matches: MatchSummary[]; // matches.id_user = moi
 }
+
+export type ApiPerson = {
+  id: string;                    // id_user
+  name: string;
+  avatarVersion?: string | null; // avatar_filename, sert aussi de cache-busting
+};
+
+export type RecruitMatch = ApiPerson & {
+  matchId: number;
+  step: RecruitItem['matches'][number]['step'];
+};

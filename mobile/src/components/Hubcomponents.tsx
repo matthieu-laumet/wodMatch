@@ -8,6 +8,15 @@ export const hub = { like: '#E4000F', match: '#16A34A', likeBg: '#FFF1F2', match
 export type Person = { name: string; photoUrl?: string | null; photoHeaders?: Record<string, string> };
 type Kind = 'like' | 'match';
 
+export function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
+  );
+}
+
 /** Avatar rond : anneau + badge (♥ rouge = like, ✓ vert = match). `surface` = couleur du fond derrière, pour détourer le badge. */
 export function RingAvatar({ person, kind, size = 52, surface = Colors.white }: { person: Person; kind: Kind; size?: number; surface?: string }) {
   const [failed, setFailed] = useState(false);
@@ -23,12 +32,31 @@ export function RingAvatar({ person, kind, size = 52, surface = Colors.white }: 
             onError={() => setFailed(true)}
           />
         ) : (
-          <Text style={[styles.initial, { fontSize: size / 3 }]}>{person.name.charAt(0).toUpperCase()}</Text>
+          <Text style={[styles.initial, { fontSize: size / 3 }]}>{(person.name ?? '?').charAt(0).toUpperCase()}</Text>
         )}
       </View>
       <View style={[styles.badge, { width: badge, height: badge, borderRadius: badge / 2, backgroundColor: color, borderColor: surface }]}>
         <Text style={[styles.glyph, { fontSize: Math.round(badge * 0.55) }]}>{kind === 'like' ? '♥' : '✓'}</Text>
       </View>
+    </View>
+  );
+}
+
+export function SquareAvatar({ person, radius = 12 }: { person: Person; radius?: number }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <View style={{ width: '100%', height: '100%', borderRadius: radius, overflow: 'hidden', backgroundColor: '#33393D', alignItems: 'center', justifyContent: 'center' }}>
+      {person.photoUrl && !failed ? (
+        <Image
+          source={{ uri: person.photoUrl, headers: person.photoHeaders }}
+          style={{ width: '100%', height: '100%' }}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <Text style={{ color: Colors.white, fontWeight: '700', fontSize: 20 }}>
+          {(person.name ?? '?').charAt(0).toUpperCase()}
+        </Text>
+      )}
     </View>
   );
 }
@@ -93,4 +121,7 @@ const styles = StyleSheet.create({
   block: { borderRadius: 14, padding: 12, gap: 10 },
   blockTitle: { fontSize: 13, fontWeight: '700', color: Colors.ink },
   blockSub: { fontSize: 12, color: '#555', marginTop: -6 },
+  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  statValue: { fontSize: 15, fontWeight: '800', color: Colors.ink },
+  statLabel: { fontSize: 11, color: Colors.muted, textTransform: 'uppercase', fontWeight: '600' },
 });

@@ -2,6 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
 import type { Competition, EventMode, Favorite, JoinItem, RecruitItem, SearchMode, Tag, TeamProfile } from '../types/competition';
 import { useWodzoneApi, useWodmatchApi } from '@/lib/api';
+import { toPerson } from '@/utils/avatar';
+import type { ApiPerson, RecruitMatch } from '../types/competition';
 
 export const useTags = () => {
   const api = useWodzoneApi();
@@ -155,10 +157,26 @@ export const useRegisterPushToken = () => {
   });
 };
 
-export const useLikesHub = () => {
-  const api = useWodmatchApi();
-  return useQuery<{ recruit: RecruitItem[]; join: JoinItem[] }>({
-    queryKey: ['likesHub'],
-    queryFn: () => api('/likes/get-likes-hub'),
-  });
+type LikesHubApi = {
+  recruit: (Omit<RecruitItem, 'likers' | 'matches'> & { likers: ApiPerson[]; matches: RecruitMatch[] })[];
+  join: JoinItem[];
 };
+
+export function useLikesHub() {
+  const api = useWodmatchApi();
+  const { getAccessToken } = useAuth();
+  const token = getAccessToken();
+
+  return useQuery<LikesHubApi, Error, { recruit: RecruitItem[]; join: JoinItem[] }>({
+    queryKey: ['likesHub'],
+    queryFn: () => api('/likes/get-likes-hub'), // adapte le préfixe sous lequel le router likes est monté
+    select: (data): { recruit: RecruitItem[]; join: JoinItem[] } => ({
+      join: data.join,
+      recruit: data.recruit.map((r) => ({
+        ...r,
+        likers: r.likers.map((p) => toPerson(p, token)),
+        matches: r.matches.map((m) => ({ ...toPerson(m, token), id: m.matchId, step: m.step })),
+      })),
+    }),
+  });
+}

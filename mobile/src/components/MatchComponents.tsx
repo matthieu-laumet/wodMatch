@@ -2,6 +2,14 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { initials, STEP_LABEL } from '@/utils/helper';
 import { Liker, MatchSummary, Slot } from '@/types/competition';
 import { Colors, fonts, gray } from '@/constants/theme';
+import { StyleProp, TextStyle } from 'react-native';
+
+type CountdownProps = {
+  days: number;
+  small?: boolean;
+  onDark?: boolean;
+  style?: StyleProp<TextStyle>;
+};
 
 export function Avatar({ person, size = 34 }: { person: Liker; size?: number }) {
   const box = { width: size, height: size, borderRadius: size / 2 };
@@ -78,9 +86,12 @@ export function Cta({ label, onPress, primary }: { label: string; onPress: () =>
   );
 }
 
-export function Countdown({ days, small = false, onDark = false }: { days: number; small?: boolean; onDark?: boolean }) {
+export function Countdown({ days, small = false, onDark = false, style }: CountdownProps) {
   return (
-    <Text accessibilityLabel={`Dans ${days} jours`} style={[styles.countdown, small && styles.countdownSmall, onDark && styles.countdownDark]}>
+    <Text
+      accessibilityLabel={`Dans ${days} jours`}
+      style={[styles.countdown, small && styles.countdownSmall, onDark && styles.countdownDark, style]}
+    >
       J-{days}
     </Text>
   );

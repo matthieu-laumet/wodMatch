@@ -21,8 +21,10 @@ const groupBy = (rows, key) => {
 
 // Le créateur est toujours membre, même sans ligne dans team_slots
 function slotsWithOwner(team) {
-  const slots = team.slots ?? [];
-  const hasOwner = slots.some(s => String(s.filledBy) === String(team.created_by));
+  const slots = (team.slots ?? []).map(s => ({
+    ...s, isOwner: String(s.filledBy) === String(team.created_by),
+  }));
+  const hasOwner = slots.some(s => s.isOwner);
   return hasOwner ? slots : [{ gender: null, filledBy: team.created_by, isOwner: true }, ...slots];
 }
 

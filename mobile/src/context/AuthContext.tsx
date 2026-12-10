@@ -10,13 +10,20 @@ SplashScreen.preventAutoHideAsync();
 
 const WODZONE = process.env.EXPO_PUBLIC_WODZONE_URL;
 const WODMATCH = process.env.EXPO_PUBLIC_WODMATCH_URL;
-console.log('URLS', WODZONE, WODMATCH);
 const REFRESH_KEY = 'refreshToken';
 const API_KEY = process.env.EXPO_PUBLIC_MOBILE_API_KEY;
 const BASE_HEADERS: Record<string, string> = { 'x-client': 'mobile', ...(API_KEY ? { 'x-api-key': API_KEY } : {}), };
 let inflight: Promise<{ accessToken: string; user: any } | null> | null = null;
 
-type User = { email: string; has_seen_wodmatch_welcome?: boolean; [k: string]: any };
+type User = {
+  email: string;
+  id?: number;
+  first_name?: string;
+  last_name?: string;
+  avatar?: string | null;
+  has_seen_wodmatch_welcome?: boolean;
+  [k: string]: any;
+};
 
 type AuthContextType = {
   user: User | null;
@@ -28,6 +35,7 @@ type AuthContextType = {
   refresh: () => Promise<string | null>;
   getAccessToken: () => string | null;
 };
+
 
 const AuthContext = createContext<AuthContextType>(null!);
 export const useAuth = () => useContext(AuthContext);

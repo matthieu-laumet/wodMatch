@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EmptyState, JoinCard, RecruitCard } from '@/components/Cards';
 import { Colors } from '@/constants/theme';
-import { useLikesHub } from '@/hooks/queries'; // ← adapte le chemin
+import { useLikesHub } from '@/hooks/queries';
 import { SummaryBanner } from '@/components/Hubcomponents';
+import { useRouter } from 'expo-router';
 
 type Filter = 'all' | 'recruit' | 'join';
 const FILTERS: { key: Filter; label: string }[] = [
@@ -23,6 +24,7 @@ const priority = (a: Row, b: Row) =>
   a.item.competition.startDate.localeCompare(b.item.competition.startDate);
 
 export default function LikeMatch() {
+  const router = useRouter();
   const { data, isLoading, refetch, isRefetching } = useLikesHub();
   const [filter, setFilter] = useState<Filter>('all');
 
@@ -32,7 +34,7 @@ export default function LikeMatch() {
     const all = [...recruit, ...join].sort(priority);
 
     // TEST : duplique la première card pour voir l'affichage compact (à supprimer ensuite)
-    if (__DEV__ && all.length === 1) return [...all, { ...all[0], key: `${all[0].key}-copy` }];
+    // if (__DEV__ && all.length === 1) return [...all, { ...all[0], key: `${all[0].key}-copy` }];
 
     return all;
   }, [data]);
@@ -48,8 +50,10 @@ export default function LikeMatch() {
   const visible = filter === 'all' ? rows : rows.filter((r) => r.kind === filter);
 
   const handlers = {
-    onTreat: (id: number) => console.log('TODO ouvrir le détail compétition', id),
-    onSwipe: (id: number) => console.log('TODO ouvrir le swipe', id),
+    onTreat: (id: number) =>
+      router.push({ pathname: '/hub/[id_competition]', params: { id_competition: id } }),
+    onSwipe: (id: number) =>
+      router.push({ pathname: '/competitions/[id_competition]', params: { id_competition: id } }),
   };
 
   return (
