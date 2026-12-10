@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { EmptyState, JoinCard, RecruitCard } from '@/components/Cards';
-import { Colors } from '@/constants/theme';
-import { useLikesHub } from '@/hooks/queries';
+import { Colors, gray } from '@/constants/theme';
+import { useLikesHub } from '@/hooks/queries'; // ← adapte le chemin
 import { SummaryBanner } from '@/components/Hubcomponents';
 import { useRouter } from 'expo-router';
 
@@ -72,12 +72,15 @@ export default function LikeMatch() {
           <View style={styles.chips} accessibilityRole="tablist">
             {FILTERS.map(({ key, label }) => {
               const active = filter === key;
-              const dot = key !== 'all' && !active && totals[key] > 0;
+              const dot = key !== 'all' && totals[key] > 0;
               return (
-                <Pressable key={key} onPress={() => setFilter(key)} accessibilityRole="tab" accessibilityState={{ selected: active }}
-                  style={[styles.chip, active && styles.chipActive]}>
+                <Pressable 
+                  key={key} onPress={() => setFilter(key)} accessibilityRole="tab" 
+                  accessibilityState={{ selected: active }}
+                  style={[styles.chip, active && styles.chipActive]}
+                >
                   <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
-                  {dot && <View style={styles.dot} />}
+                  {dot && <View style={[styles.dot, active && styles.dotActive]} />}
                 </Pressable>
               );
             })}
@@ -107,10 +110,14 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 32, gap: 14 },
   heading: { fontSize: 24, fontWeight: '700', textTransform: 'uppercase', color: Colors.ink },
   chips: { flexDirection: 'row', gap: 8 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 99, backgroundColor: '#EEE' },
-  chipActive: { backgroundColor: Colors.ink },
+  chip: { 
+    flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, backgroundColor: '#fff',
+    borderWidth: 1, borderColor: gray.g05
+  },
+  chipActive: { backgroundColor: Colors.ink, borderWidth: 0 },
   chipText: { fontSize: 13, fontWeight: '700', color: '#222' },
   chipTextActive: { color: Colors.white },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.red },
+  dotActive: { backgroundColor: '#FF4B57' },
   list: { gap: 12 },
 });

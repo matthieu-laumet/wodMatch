@@ -1,5 +1,5 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { Colors, fonts } from '@/constants/theme';
+import { Colors, fonts, gray } from '@/constants/theme';
 import { useState } from 'react';
 
 /** Couleurs sémantiques du hub : rouge = like à traiter, vert = match. */
@@ -76,18 +76,26 @@ export function AvatarRow({ people, kind, size = 52, max = 3, surface }: { peopl
   );
 }
 
+function StatTile({ value, label, color, bg }: { value: number; label: string; color: string; bg: string }) {
+  const empty = value === 0;
+  return (
+    <View
+      style={[styles.tile, { backgroundColor: empty ? '#F4F4F4' : bg, borderColor: empty ? gray.g05 : color }]}
+      accessible
+      accessibilityLabel={`${value} ${label}`}
+    >
+      <Text style={[styles.tileNum, { color: empty ? gray.g08 : color }]}>{value}</Text>
+      <Text style={styles.tileLabel}>{label}</Text>
+    </View>
+  );
+}
+
 /** Bandeau noir : total des likes (rouge) et des matchs (vert). */
 export function SummaryBanner({ likes, matches }: { likes: number; matches: number }) {
   return (
-    <View style={styles.banner}>
-      <View style={[styles.bannerCol, styles.bannerSep]}>
-        <Text style={[styles.bannerNum, { color: '#FF4B57' }]}>{likes}</Text>
-        <Text style={styles.bannerLabel}>{likes > 1 ? 'likes à traiter' : 'like à traiter'}</Text>
-      </View>
-      <View style={styles.bannerCol}>
-        <Text style={[styles.bannerNum, { color: '#4ADE80' }]}>{matches}</Text>
-        <Text style={styles.bannerLabel}>{matches > 1 ? 'matchs en cours' : 'match en cours'}</Text>
-      </View>
+    <View style={styles.stats}>
+      <StatTile value={likes} label={likes > 1 ? 'likes à traiter' : 'like à traiter'} color={hub.like} bg={hub.likeBg} />
+      <StatTile value={matches} label={matches > 1 ? 'matchs en cours' : 'match en cours'} color={hub.match} bg={hub.matchBg} />
     </View>
   );
 }
@@ -105,6 +113,10 @@ export function StatusBlock({ kind, people, title, subtitle }: { kind: Kind; peo
 }
 
 const styles = StyleSheet.create({
+  stats: { flexDirection: 'row', gap: 12 },
+  tile: { flex: 1, borderRadius: 16, borderWidth: 1.5, paddingHorizontal: 16, paddingVertical: 12 },
+  tileNum: { fontFamily: fonts.display, fontSize: 44, fontWeight: '800', lineHeight: 50 },
+  tileLabel: { color: Colors.ink, fontWeight: '700', fontSize: 12, marginTop: 2 },
   ring: { borderWidth: 3, backgroundColor: '#33393D', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   photo: { width: '100%', height: '100%' },
   initial: { color: Colors.white, fontWeight: '700' },
