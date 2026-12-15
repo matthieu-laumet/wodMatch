@@ -47,7 +47,7 @@ export default function HubDetail() {
   const openProfile = (userId: number | string) =>
     router.push({
       pathname: '/athlete/[id_user]',
-      params: { id_user: String(userId), id_competition },
+      params: { id_user: String(userId), id_competition, id_team: String(recruit?.team.id ?? '') },
     });
 
   if (isLoading) return <ActivityIndicator style={{ marginTop: 32 }} />;

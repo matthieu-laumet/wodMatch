@@ -8,12 +8,13 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useAthleteProfile } from '@/hooks/queries';
+import { useAthleteProfile, useRespondToLike } from '@/hooks/queries';
 import { Colors, gray } from '@/constants/theme';
 import { userPhotoUrl } from '@/lib/images';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import { CompetRank } from '@/types/competition';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Cloudinary : colorie l'image en blanc (les zones transparentes restent transparentes) et la convertit en PNG
 const whiteIcon = (url: string) =>
@@ -32,17 +33,38 @@ export default function AthleteProfile() {
   const { width } = useWindowDimensions();
   const { user } = useAuth();
   const myId = (user as any)?.id_user ?? (user as any)?.id;
-  const { id_user } = useLocalSearchParams<{ id_user: string }>();
+  const insets = useSafeAreaInsets();
+  const { id_user, id_competition, id_team } = useLocalSearchParams<{
+    id_user: string; id_competition?: string; id_team?: string;
+  }>();
+  const respond = useRespondToLike();
   const itsMe = id_user.toString() === myId.toString();
+  const showActions = !itsMe && !!id_competition && !!id_team;
   const { data: p, isLoading } = useAthleteProfile(Number(id_user));
   const [photoIndex, setPhotoIndex] = useState(0);
   const [pastHero, setPastHero] = useState(false); // true quand la photo est sortie de l'écran
+  const [busy, setBusy] = useState<'like' | 'pass' | null>(null);
 
   const HERO_H = width * 1.25;
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const past = e.nativeEvent.contentOffset.y > HERO_H - 90;
     setPastHero(prev => (prev === past ? prev : past)); // re-render seulement au franchissement du seuil
+  };
+
+  const answer = (direction: 'like' | 'pass') => {
+    if (busy) return; // garde contre le double tap, même avant le re-render
+    setBusy(direction);
+    respond.mutate(
+      { id_team: Number(id_team), id_user_to: Number(id_user), direction },
+      {
+        onSuccess: goBack, // on garde busy jusqu'au démontage de l'écran
+        onError: e => {
+          console.log('respond error', e);
+          setBusy(null); // erreur : on débloque pour permettre de réessayer
+        },
+      },
+    );
   };
 
   // Photos de l'athlète (route protégée) ; repli sur son avatar
@@ -243,6 +265,19 @@ export default function AthleteProfile() {
         <Ionicons name="chevron-back" size={24} color={pastHero ? '#222' : '#fff'} />
       </Pressable>
 
+      {showActions && (
+        <BlurView intensity={30} tint="light" style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <Pressable style={[styles.actionBtn, styles.noRepBtn]} disabled={respond.isPending} onPress={() => answer('pass')}>
+            <Ionicons name="close" size={22} color={Colors.ink} />
+            <Text style={[styles.actionText, { color: Colors.ink }]}>No rep</Text>
+          </Pressable>
+          <Pressable style={[styles.actionBtn, styles.matchBtn]} disabled={respond.isPending} onPress={() => answer('like')}>
+            <Ionicons name="heart" size={20} color="#fff" />
+            <Text style={styles.actionText}>Match</Text>
+          </Pressable>
+        </BlurView>
+      )}
+
       {photoSources.length > 1 && !pastHero && (
         <View style={styles.dots} pointerEvents="none">
           {photoSources.map((_, i) => (
@@ -250,11 +285,52 @@ export default function AthleteProfile() {
           ))}
         </View>
       )}
+      {busy && (
+        <View style={styles.overlay}>
+          <View style={styles.overlayBox}>
+            <ActivityIndicator size="large" color="#fff" />
+            <Text style={styles.overlayText}>
+              {busy === 'like' ? 'Validation de la rep…' : 'Envoi…'}
+            </Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  overlay: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    alignItems: 'center', justifyContent: 'center',
+    zIndex: 100, elevation: 100, // elevation pour Android
+  },
+  overlayBox: {
+    backgroundColor: 'rgba(17,17,17,0.85)',
+    borderRadius: 16, paddingVertical: 20, paddingHorizontal: 28,
+    alignItems: 'center', gap: 12,
+  },
+  overlayText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+
+  actionBar: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    flexDirection: 'row', gap: 12,
+    paddingHorizontal: PAD, paddingTop: 12,
+    backgroundColor: 'rgba(255,255,255,0.35)', // transparent, sinon le flou n'est pas visible
+    borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.08)',
+    overflow: 'hidden',
+  },
+  actionBtn: {
+    flex: 1, flexDirection: 'row', gap: 8,
+    alignItems: 'center', justifyContent: 'center',
+    borderRadius: 16, paddingVertical: 15,
+    borderWidth: 2, borderColor: 'transparent',
+  },
+  noRepBtn: { backgroundColor: '#fff', borderColor: Colors.ink },
+  matchBtn: { backgroundColor: '#87BA7E', borderColor: Colors.greenText }, // même vert que le bouton like du swipe (ou hub.match)
+  actionText: { fontSize: 16, fontWeight: '800', color: '#fff' },
+
   funRep: { 
     backgroundColor: '#FFF',
     borderWidth: 1, borderColor: gray.g07,

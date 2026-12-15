@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
-import { usePathname, useRouter } from 'expo-router';
+import { usePathname, useRouter, useGlobalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { gray } from '@/constants/theme';
@@ -29,12 +29,17 @@ const HIDDEN_PREFIXES = ['/profil/settings'];
 const COMPETITION_RE = /^\/competitions\/([^/]+)/;
 
 export default function Footer() {
+  const params = useGlobalSearchParams<{ id_competition?: string }>();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useAuth();
 
+  // profil d'un candidat ouvert depuis le hub : la barre No rep / Match remplace le footer
+  const isCandidateProfile = pathname.startsWith('/athlete/') && !!params.id_competition;
+
   if (!user?.has_seen_wodmatch_welcome) return null;
+  if (isCandidateProfile) return null;
   if (HIDDEN_PATHS.includes(pathname) || HIDDEN_PREFIXES.some(p => pathname.startsWith(p))) return null;
 
   const competitionId = pathname.match(COMPETITION_RE)?.[1];

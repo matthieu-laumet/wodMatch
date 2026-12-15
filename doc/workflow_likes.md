@@ -54,8 +54,6 @@ matched ──► proposed ──► confirmed
 | `withdrawn` | L'athlète s'est retiré après confirmation. |
 | `closed` | Match fermé car l'athlète a rejoint une autre team. |
 
-> ⚠️ À faire : comparer avec les valeurs actuelles de `matches.status` et du type TypeScript `PipelineStep` pour ne rien casser.
-
 ---
 
 ## 4. Règles de transition

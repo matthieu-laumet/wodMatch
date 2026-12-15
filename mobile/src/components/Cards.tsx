@@ -91,14 +91,15 @@ function CompetitionCard({ competitionId, name, kicker, days, likers, likeTitle,
         </View>
       ) : (
         <>
-          {likers.length > 0 && <StatusBlock kind="like" people={likers} title={likeTitle} />}
-          {matches.length > 0 && (
-            <StatusBlock
-              kind="match"
-              people={matches}
-              title={matches.length === 1 ? matches[0].name : `${matches[0].name} et ${plural(matches.length - 1, 'autre', 'autres')}`}
-              subtitle={plural(matches.length, 'match en cours', 'matchs en cours')}
-            />
+          {(likers.length > 0 || matches.length > 0) && (
+            <View style={styles.statusRow}>
+              {likers.length > 0 && (
+                <StatusBlock kind="like" people={likers} max={matches.length > 0 ? 3 : 6} />
+              )}
+              {matches.length > 0 && (
+                <StatusBlock kind="match" people={matches} max={likers.length > 0 ? 3 : 6} />
+              )}
+            </View>
           )}
           {/* <View style={styles.footer}>
             <Text style={[styles.hint, accent && { color: accent.color, fontWeight: '600' }]}>
@@ -146,6 +147,7 @@ export function JoinCard({ item, h, compact }: { item: JoinItem; h: Handlers; co
 }
 
 const styles = StyleSheet.create({
+  statusRow: { flexDirection: 'row', gap: 10 },
   card: { borderWidth: 1, borderColor: gray.g06, borderRadius: 20, padding: 14, gap: 12, backgroundColor: Colors.white },
   cardTodo: { overflow: 'hidden' }, // coupe la barre gauche aux coins arrondis
   cardCompact: { padding: 12, gap: 10, borderRadius: 16, backgroundColor: '#fff' },

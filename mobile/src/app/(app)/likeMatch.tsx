@@ -67,7 +67,7 @@ export default function LikeMatch() {
         <ActivityIndicator style={{ marginTop: 32 }} />
       ) : (
         <>
-          <SummaryBanner likes={totals.likes} matches={totals.matches} />
+          {/* <SummaryBanner likes={totals.likes} matches={totals.matches} /> */}
 
           <View style={styles.chips} accessibilityRole="tablist">
             {FILTERS.map(({ key, label }) => {

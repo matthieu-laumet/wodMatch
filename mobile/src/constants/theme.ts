@@ -19,7 +19,7 @@ export const Colors = {
   red: '#E8000F',
   green: '#16A34A',
   greenSoft: '#E3F5E9',
-  greenText: '#146C35',
+  greenText: '#44a168',
   muted: '#6B6B6B',
   line: '#E6E6E6',
   surface: '#F6F6F6',

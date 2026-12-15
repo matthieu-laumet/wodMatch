@@ -1,4 +1,4 @@
-const { getLikePushData } = require("../models/pushTokens.model");
+const { getLikePushData, getMatchPushData, deletePushTokens } = require("../models/pushTokens.model");
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
@@ -9,10 +9,16 @@ async function sendPush(messages) {
     body: JSON.stringify(messages),
   });
   if (!res.ok) throw new Error(`Expo push HTTP ${res.status}`);
+
+  const { data: tickets = [] } = await res.json();
+  const dead = tickets
+    .map((t, i) => (t.status === 'error' && t.details?.error === 'DeviceNotRegistered' ? messages[i].to : null))
+    .filter(Boolean);
+  if (dead.length) await deletePushTokens(dead);
 }
 
 async function notifyCaptainOfLike({ id_team_to, id_user_from }) {
-  const { tokens, from_first_name } = await getLikePushData({ id_team_to, id_user_from });
+  const { tokens, from_first_name, id_competition } = await getLikePushData({ id_team_to, id_user_from });
   if (!tokens.length) return;
 
   await sendPush(tokens.map(to => ({
@@ -20,8 +26,27 @@ async function notifyCaptainOfLike({ id_team_to, id_user_from }) {
     sound: 'default',
     title: 'Nouveau like 💪',
     body: `${from_first_name ?? 'Quelqu\u2019un'} veut rejoindre ta team !`,
-    data: { type: 'like', id_team: id_team_to },
+    data: { type: 'like', id_team: id_team_to, id_competition },
   })));
 }
 
-module.exports = { sendPush, notifyCaptainOfLike };
+async function notifyMatch({ id_team, id_user, to }) {
+  const { rows, athlete_first_name } = await getMatchPushData({
+    id_team, id_user,
+    toAthlete: to.includes('athlete'),
+    toCaptain: to.includes('captain'),
+  });
+  if (!rows.length) return;
+
+  await sendPush(rows.map(r => ({
+    to: r.token,
+    sound: 'default',
+    title: "C'est un match 💪",
+    body: r.is_captain
+      ? `${athlete_first_name ?? 'Un athlète'} a liké ta team, c'est un match, discutez-en !`
+      : `${r.team_name} a validé ta rep, c'est un match, discutez-en !`,
+    data: { type: 'match', id_team, id_competition: r.id_competition },
+  })));
+}
+
+module.exports = { sendPush, notifyCaptainOfLike, notifyMatch };

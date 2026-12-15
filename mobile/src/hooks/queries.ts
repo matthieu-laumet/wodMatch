@@ -205,3 +205,13 @@ export const useAthleteProfile = (id_user: number) => {
     enabled: !!id_user,
   });
 };
+
+export function useRespondToLike() {
+  const api = useWodmatchApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id_team: number; id_user_to: number; direction: 'like' | 'pass' }) =>
+      api('/swipes/respond-to-like', { method: 'POST', body: JSON.stringify(v) }) as Promise<{ match: boolean }>,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['likesHub'] }),
+  });
+}

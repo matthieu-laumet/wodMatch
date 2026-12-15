@@ -86,7 +86,24 @@ async function getPendingLikesFromTeams(id_user, compIds) {
   return rows;
 }
 
+// Réponse de la team à un like (true si créé, false si déjà répondu)
+async function insertTeamSwipe({ id_competition, id_team, id_user_to, direction }, db) {
+  const { rowCount } = await exec(db).query(`
+    INSERT INTO wodmatch.swipes (id_competition, id_team_from, id_user_to, direction)
+    VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
+  `, [id_competition, id_team, id_user_to, direction]);
+  return rowCount > 0;
+}
+
+async function hasUserLikedTeam({ id_user, id_team }, db) {
+  const { rowCount } = await exec(db).query(`
+    SELECT 1 FROM wodmatch.swipes
+    WHERE id_user_from = $1 AND id_team_to = $2 AND direction = 'like'
+  `, [id_user, id_team]);
+  return rowCount > 0;
+}
+
 module.exports = { 
   isTeamSwipable, insertSwipe, hasTeamLikedUser, insertMatch, getSearchCompetitionIds, getSearchDivisions,
-  getPendingLikesOnTeams, getPendingLikesFromTeams,
+  getPendingLikesOnTeams, getPendingLikesFromTeams, insertTeamSwipe, hasUserLikedTeam
 };

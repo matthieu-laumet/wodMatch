@@ -11,4 +11,12 @@ async function getOpenTeamsByOwner(id_user) {
   return rows;
 }
 
-module.exports = { getOpenTeamsByOwner };
+async function getTeamIfOwner({ id_team, id_user }, db) {
+  const { rows } = await (db ?? pool()).query(`
+    SELECT id_team, id_competition FROM wodmatch.teams
+    WHERE id_team = $1 AND created_by = $2 AND status = 'open'
+  `, [id_team, id_user]);
+  return rows[0] ?? null;
+}
+
+module.exports = { getOpenTeamsByOwner, getTeamIfOwner };

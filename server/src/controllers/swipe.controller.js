@@ -1,4 +1,4 @@
-const { recordSwipeService } = require("../services/swipes.service");
+const { recordSwipeService, respondToLikeService } = require("../services/swipes.service");
 
 
 async function postSwipe(req, res) {
@@ -18,4 +18,20 @@ async function postSwipe(req, res) {
   }
 }
 
-module.exports = { postSwipe };
+async function respondToLike(req, res, next) {
+  try {
+    const { id_team, id_user_to, direction } = req.body;
+    if (!Number.isInteger(id_team) || !Number.isInteger(id_user_to) || !['like', 'pass'].includes(direction)) {
+      return res.status(400).json({ message: 'Paramètres invalides' });
+    }
+    const result = await respondToLikeService({
+      id_user: req.id_user, /* même source que dans postSwipe */
+      id_team, id_user_to, direction,
+    });
+    res.json(result);
+  } catch (e) {
+    next(e); // ou la même gestion d'erreur que postSwipe
+  }
+}
+
+module.exports = { postSwipe, respondToLike };

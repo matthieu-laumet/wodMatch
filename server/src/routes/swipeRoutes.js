@@ -8,11 +8,12 @@ const validateProtectedRoutes = require('../../middleware/validateProtectedRoute
 
 // ==================== PROTECTION ====================
 router.use(validateProtectedRoutes([
-  '/post-swipe'
+  '/post-swipe', '/respond-to-like',
 ]));
 router.use(verifyJWT); // Tout ce qui suit nécessite JWT
 // ====================================================
 router.post('/post-swipe/:id_competition', swipeController.postSwipe);
+router.post('/respond-to-like', swipeController.respondToLike);
 
 
 module.exports = router;
