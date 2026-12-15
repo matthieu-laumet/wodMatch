@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { useOnboarding } from '@/context/OnboardingContext';
 import { useWodmatchApi } from '@/lib/api';
@@ -10,9 +9,10 @@ import { gray } from '@/constants/theme';
 import OnboardAboutMe from '../OnboardAboutMe';
 import OnboardSkills from '../OnboardSkills';
 import OnboardLevel from '../OnboardLevel';
-import { useNavigation } from 'expo-router';
 import ConfirmSheet from '@/components/ConfirmSheet';
 import { setLeaveGuard } from '@/lib/leaveGuard';
+import { useNavigation, useRouter } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 
 const noop = () => {};
 
@@ -24,9 +24,10 @@ export default function EditProfile() {
   const [hydrated, setHydrated] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pendingGo, setPendingGo] = useState<(() => void) | null>(null);
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
   const [leaveEvent, setLeaveEvent] = useState<any>(null); // navigation en attente de confirmation
   const saved = useRef(false); // true une fois enregistré : on ne bloque plus
+  const qc = useQueryClient();
 
   const initial = useRef<any>(null);    
 
@@ -123,6 +124,7 @@ export default function EditProfile() {
         user_skills: data.skills,
         user_fun_reps: data.funReps,
       } as any);
+      qc.invalidateQueries({ queryKey: ['athlete'] });
       saved.current = true;
       router.back();
     } catch (e: any) {

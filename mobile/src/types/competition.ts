@@ -68,10 +68,18 @@ export type TeamProfile = {
 export type PipelineStep = 'match' | 'exchange' | 'wod_test' | 'roster';
 
 /** Quelqu'un (ou une team) qui m'a liké : swipes.direction = 'like' */
+/** Athlète qui a liké ma team (onglet « Je recrute ») */
 export interface Liker {
   id: string;
   name: string;
-  avatarUrl?: string; // wm_users photo, ou team_photos.url pour une team
+  avatarVersion: string | null;
+  club: string | null;
+  age: number | null;
+  gender: string | null;
+  bio: string | null;
+  levels: string[];
+  skills: string[];
+  competitions: number;
 }
 
 /** matches.status -> étape du pipeline */
@@ -87,7 +95,7 @@ export interface Slot {
   gender: 'F' | 'H' | null;
   filledBy: number | null; // filled_by (null = place libre)
   isOwner?: boolean;
-  member?: { name: string; photoUrl?: string | null };
+  member: Liker | null;
 }
 
 /** Onglet « Je recrute » : une team que j'ai créée (teams.created_by) */
@@ -103,8 +111,9 @@ export interface JoinItem {
   competition: CompetitionSummary;
   division: string; // user_search_divisions -> divisions
   searchActive: boolean; // user_searches.is_active
-  likers: Liker[]; // teams qui m'ont liké (id_user_to = moi)
+  likers: TeamLiker[]; // teams qui m'ont liké (id_user_to = moi)
   matches: MatchSummary[]; // matches.id_user = moi
+  
 }
 
 export type ApiPerson = {
@@ -117,3 +126,36 @@ export type RecruitMatch = ApiPerson & {
   matchId: number;
   step: RecruitItem['matches'][number]['step'];
 };
+
+export type AthleteExtras = {
+  first_name?: string;
+  last_name?: string;
+  age?: number | null;
+  bio?: string | null;
+  club_name?: string | null;
+  city?: string | null;
+  availability?: string | null;
+  level?: string | null;
+  experience?: string | null;
+  competitions?: number | null;
+  levels?: { icon?: string; label: string }[];
+  skills?: string[];
+  fun_reps?: { label: string; description: string }[];
+  photos?: string[];
+};
+
+export type CompetRank = {
+  id_compet_rank: number;
+  id_competition: number;
+  compet_name: string;
+  compet_end: string | null;
+  division_name: string;
+  team: string;
+  rank: number;
+  nb_competitor_by_team?: number;
+};
+
+export interface TeamLiker {
+  id: string;
+  name: string;
+}

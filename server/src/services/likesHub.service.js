@@ -5,7 +5,7 @@ const {
 } = require('../models/swipes.model');
 const { getMatchesByTeams, getMatchesByUser } = require('../models/matches.model');
 const { getZoneUsersByIds, getZoneCompetitionsByIds, getZoneDivisionsByIds } = require('../models/wodzone.model');
-const { getAvatarFilenamesByIds } = require('../models/users.model');
+const { getAvatarFilenamesByIds, getWMProfilesByIds, getCompetitionCountsByIds } = require('../models/users.model');
 
 // ---------- petits utilitaires ----------
 const unique = (arr) => [...new Set(arr)];
@@ -47,31 +47,47 @@ async function getLikesHubService({ id_user }) {
   ]);
 
   // 3. Infos complémentaires (users, compétitions, divisions, avatars)
-  const userIds = unique([...recruitLikes, ...recruitMatches].map(r => r.id_user));
+  const slotUserIds = teams.flatMap(t => slotsWithOwner(t).map(s => s.filledBy).filter(Boolean));
+  const userIds = unique([...recruitLikes, ...recruitMatches].map(r => r.id_user).concat(slotUserIds));
   const compIds = unique([...teams.map(t => t.id_competition), ...searchCompIds]);
   const divIds = unique([...teams.map(t => t.id_division), ...searchDivisions.map(d => d.id_division)]);
 
-  const [users, comps, divs, avatars] = await Promise.all([
+  const [users, comps, divs, avatars, profiles, counts] = await Promise.all([
     getZoneUsersByIds(userIds),
     getZoneCompetitionsByIds(compIds),
     getZoneDivisionsByIds(divIds),
     getAvatarFilenamesByIds(userIds),
+    getWMProfilesByIds(userIds),
+    getCompetitionCountsByIds(userIds),
   ]);
 
   // 4. Dictionnaires de lookup
   const userName = new Map(users.map(u => [u.id, u.first_name]));
   const avatarOf = new Map(avatars.map(a => [a.id_user, a.avatar_filename]));
   const divName = new Map(divs.map(d => [d.id_division, d.name]));
+  const profileOf = new Map(profiles.map(p => [p.id_user, p]));
+  const clubOf = new Map(users.map(u => [u.id, u.club_name]));
+  const countOf = new Map(counts.map(c => [c.id_user, c.competitions]));
   const compOf = new Map(comps.map(c => [c.id_competition, {
     id: c.id_competition, name: c.name, city: c.city,
     startDate: c.begin.slice(0, 10), begin: c.begin, end: c.end,
   }]));
 
-  const person = (id) => ({
-    id: String(id),
-    name: userName.get(id) ?? 'Anonyme',
-    avatarVersion: avatarOf.get(id) ?? null,
-  });
+  const person = (id) => {
+    const p = profileOf.get(id);
+    return {
+      id: String(id),
+      name: userName.get(id) ?? 'Anonyme',
+      avatarVersion: avatarOf.get(id) ?? null,
+      club: clubOf.get(id) ?? null,
+      age: p?.age ?? null,
+      gender: p?.gender ?? null,
+      bio: p?.bio ?? null,
+      levels: p?.levels ?? [],
+      skills: p?.skills ?? [],
+      competitions: countOf.get(id) ?? 0,
+    };
+  };
 
   // 5. Mise en forme
   const likesByTeam = groupBy(recruitLikes, 'id_team');
@@ -84,7 +100,10 @@ async function getLikesHubService({ id_user }) {
         id: t.id_team,
         name: t.name,
         division: divName.get(t.id_division) ?? '',
-        slots: slotsWithOwner(t),
+        slots: slotsWithOwner(t).map(s => ({
+          ...s,
+          member: s.filledBy ? person(s.filledBy) : null,
+        })),
       },
       likers: (likesByTeam.get(t.id_team) ?? []).map(l => person(l.id_user)),
       matches: (matchesByTeam.get(t.id_team) ?? []).map(m => ({

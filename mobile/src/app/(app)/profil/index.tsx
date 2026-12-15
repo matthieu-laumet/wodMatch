@@ -44,6 +44,7 @@ export default function Profil() {
   const router = useRouter();
   const api = useWodmatchApi();
   const { user } = useAuth();
+  const myId = (user as any)?.id_user ?? (user as any)?.id;
   const [mainPhoto, setMainPhoto] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -104,6 +105,13 @@ export default function Profil() {
           />
         </View>
 
+        {!!myId && (
+          <Pressable style={styles.previewLink} onPress={() => go(`/athlete/${myId}`)} hitSlop={8}>
+            <Ionicons name="eye-outline" size={18} color="#222" />
+            <Text style={styles.previewText}>Voir mon profil public</Text>
+          </Pressable>
+        )}
+
         <View style={[styles.completion, { width: `${taux}%` }]} />
       </View>
 
@@ -127,7 +135,8 @@ export default function Profil() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#fff' },
-
+  previewLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 28 },
+  previewText: { fontSize: 14, fontWeight: '700', color: '#222', textDecorationLine: 'underline' },
   top: { backgroundColor: '#fff', paddingTop: 20, paddingBottom: 24, paddingHorizontal: 28 },
   photoWrap: { alignSelf: 'center', alignItems: 'center' },
   photo: {

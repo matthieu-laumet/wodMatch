@@ -8,6 +8,7 @@ const {
 } = require('../services/leevia.service');
 const { webdavClient, userTempDir } = require('../utils/leevia.utils');
 const crypto = require('crypto');
+const { assertCanViewAthlete } = require('../models/users.model');
 
 const IMG_EXT = '(jpg|jpeg|png|gif|webp)';
 const ALLOWED_PATH_PATTERN = new RegExp(
@@ -190,7 +191,29 @@ async function getUserAvatar(req, res) {
   }
 }
 
+async function getUserPhoto(req, res) {
+  const id = parseInt(req.params.id_user, 10);
+  const name = path.basename(req.params.filename);
+  if (!Number.isInteger(id) || !/^(\d+-)?[\w.-]+\.(jpe?g|png|webp)$/i.test(name)) return res.sendStatus(400);
+
+  try {
+    await assertCanViewAthlete({ id_user: id, id_viewer: req.id_user });
+    const upstream = await webdavClient.get(`${userTempDir(id)}${name}`, { responseType: 'stream' });
+    res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
+    const img = sharp().rotate().resize({ width: 1080, withoutEnlargement: true }).jpeg({ quality: 80 });
+    pipeline(upstream.data, img, res, err => {
+      if (err) {
+        console.error('Erreur stream user-photo:', err.message);
+        if (!res.headersSent) res.sendStatus(500);
+      }
+    });
+  } catch (e) {
+    if (e.status) return res.sendStatus(e.status);
+    res.sendStatus(e.response?.status === 404 ? 404 : 502);
+  }
+}
+
 module.exports = {
   getImage, uploadImg, uploadTempImages, getUserTempImages, reorderTempImages,
-  deleteTempImage, listTempImagesNames, getTempImage, getUserAvatar
+  deleteTempImage, listTempImagesNames, getTempImage, getUserAvatar, getUserPhoto
 }

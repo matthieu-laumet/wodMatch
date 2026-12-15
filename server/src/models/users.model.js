@@ -263,11 +263,161 @@ async function getAvatarFilenamesByIds(ids) {
 }
 
 
+async function getAthleteProfileById({ id_user, id_viewer }) {
+  // 1. WODZONE : identité + mêmes règles de visibilité que verifyVisibilityAndGetEmail
+  const zone = await pool({ bdd: 'WODZONE' }).query(
+    `WITH viewer AS (SELECT id_club FROM wodzone.users WHERE id = $2)
+      SELECT u.id, INITCAP(u.first_name) AS first_name,
+       UPPER(LEFT(u.last_name, 1)) AS last_initial,
+       u.avatar, u.id_club, c.name AS club_name
+    FROM wodzone.users u
+    LEFT JOIN wodzone.clubs c ON c.id_club = u.id_club
+    LEFT JOIN wodzone.confidentialities cf ON cf.id_user = u.id
+    CROSS JOIN viewer v
+    WHERE u.id = $1
+    AND (
+      $1::int = $2::int
+      OR (
+        COALESCE(cf.is_not_visible, false) = false
+        AND (
+          u.id_club = v.id_club
+          OR NOT EXISTS (SELECT 1 FROM wodzone.user_club_visibilities ucv WHERE ucv.id_user = u.id)
+          OR EXISTS (SELECT 1 FROM wodzone.user_club_visibilities ucv
+                    WHERE ucv.id_user = u.id AND ucv.id_club = v.id_club)
+        )
+      )
+    );`,
+    [id_user, id_viewer]
+  );
+  if (zone.rows.length === 0) throw Object.assign(new Error('Profil introuvable'), { status: 404 });
+
+  // 2. wodmatch : profil WODMatch (caché ou bloqué => introuvable)
+  const wm = await pool().query(
+    `SELECT wmu.bio, wmu.gender, wmu.avatar_filename,
+      DATE_PART('year', AGE(wmu.birth_date))::int AS age,
+      COALESCE((SELECT json_agg(jsonb_build_object('label', fr.label, 'description', ufr.description))
+        FROM wodmatch.user_fun_reps ufr
+        JOIN wodmatch.fun_reps fr ON fr.id_fun_rep = ufr.id_fun_rep
+        WHERE ufr.id_user = wmu.id_user), '[]'::json) AS fun_reps,
+      COALESCE((SELECT json_agg(jsonb_build_object('icon', lv.icon, 'label', lv.label))
+        FROM wodmatch.user_levels ulv
+        JOIN wodmatch.levels lv ON lv.id_level = ulv.id_level
+        WHERE ulv.id_user = wmu.id_user), '[]'::json) AS levels,
+      COALESCE((SELECT json_agg(sk.label ORDER BY usk.id_skill)
+        FROM wodmatch.user_skills usk
+        JOIN wodmatch.skills sk ON sk.id_skill = usk.id_skill
+        WHERE usk.id_user = wmu.id_user), '[]'::json) AS skills
+    FROM wodmatch.wm_users wmu
+    WHERE wmu.id_user = $1
+    AND (
+      wmu.id_user = $2
+      OR (
+        COALESCE(wmu.is_hidden, false) = false
+        AND NOT EXISTS (
+          SELECT 1 FROM wodmatch.blocked_user_contacts b
+          WHERE b.id_user = $2 AND b.id_user_blocked = $1
+        )
+      )
+    );`,
+    [id_user, id_viewer]
+  );
+  if (wm.rows.length === 0) throw Object.assign(new Error('Profil introuvable'), { status: 404 });
+
+  const competRanks = await pool({ bdd: 'WODZONE' }).query(
+    `SELECT 
+        cr.id_compet_rank, cr.id_competition, c."name" as compet_name, c."end" as compet_end, cr.id_division, d.name as division_name, 
+        cr.id_user, team, cr.id_participant, cr.id_athlete, cr."rank", d.nb_competitor_by_team
+      FROM wodzone.compet_ranks cr
+      join wodzone.competitions c on c.id_competition = cr.id_competition
+      join wodzone.divisions d on d.id_division = cr.id_division
+      join wodzone.participants p on p.id_participant = cr.id_participant
+      where cr.id_user=$1
+      ;`,
+    [id_user]
+  );
+
+  const z = zone.rows[0];
+  const { avatar_filename, ...wmRest } = wm.rows[0];
+  return {
+    id: String(id_user),
+    name: z.first_name,
+    // name: z.last_initial ? `${z.first_name} ${z.last_initial}.` : z.first_name,
+    avatarVersion: avatar_filename,
+    first_name: z.first_name,
+    club_name: z.club_name,
+    competRanks: competRanks.rows,
+    ...wmRest,
+  };
+}
+
+async function assertCanViewAthlete({ id_user, id_viewer }) {
+  if (Number(id_user) === Number(id_viewer)) return;
+  
+  const zone = await pool({ bdd: 'WODZONE' }).query(
+    `WITH viewer AS (SELECT id_club FROM wodzone.users WHERE id = $2)
+    SELECT 1 FROM wodzone.users u
+    LEFT JOIN wodzone.confidentialities cf ON cf.id_user = u.id
+    CROSS JOIN viewer v
+    WHERE u.id = $1
+      AND COALESCE(cf.is_not_visible, false) = false
+      AND (
+        u.id_club = v.id_club
+        OR NOT EXISTS (SELECT 1 FROM wodzone.user_club_visibilities ucv WHERE ucv.id_user = u.id)
+        OR EXISTS (SELECT 1 FROM wodzone.user_club_visibilities ucv
+                   WHERE ucv.id_user = u.id AND ucv.id_club = v.id_club)
+      );`,
+    [id_user, id_viewer]
+  );
+  const wm = await pool().query(
+    `SELECT 1 FROM wodmatch.wm_users wmu
+    WHERE wmu.id_user = $1
+      AND COALESCE(wmu.is_hidden, false) = false
+      AND NOT EXISTS (
+        SELECT 1 FROM wodmatch.blocked_user_contacts b
+        WHERE b.id_user = $2 AND b.id_user_blocked = $1
+      );`,
+    [id_user, id_viewer]
+  );
+  if (zone.rows.length === 0 || wm.rows.length === 0) {
+    throw Object.assign(new Error('Profil introuvable'), { status: 404 });
+  }
+}
+
+
+async function getWMProfilesByIds(ids) {
+  if (!ids.length) return [];
+  const { rows } = await pool().query(`
+    SELECT wmu.id_user, wmu.bio, wmu.gender,
+      DATE_PART('year', AGE(wmu.birth_date))::int AS age,
+      COALESCE((SELECT json_agg(lv.label)
+        FROM wodmatch.user_levels ulv
+        JOIN wodmatch.levels lv ON lv.id_level = ulv.id_level
+        WHERE ulv.id_user = wmu.id_user), '[]'::json) AS levels,
+      COALESCE((SELECT json_agg(sk.label ORDER BY usk.id_skill)
+        FROM wodmatch.user_skills usk
+        JOIN wodmatch.skills sk ON sk.id_skill = usk.id_skill
+        WHERE usk.id_user = wmu.id_user), '[]'::json) AS skills
+    FROM wodmatch.wm_users wmu
+    WHERE wmu.id_user = ANY($1::int[])`, [ids]);
+  return rows;
+}
+
+async function getCompetitionCountsByIds(ids) {
+  if (!ids.length) return [];
+  const { rows } = await pool({ bdd: 'WODZONE' }).query(`
+    SELECT id_user, COUNT(DISTINCT id_competition)::int AS competitions
+    FROM wodzone.compet_ranks
+    WHERE id_user = ANY($1::int[])
+    GROUP BY id_user`, [ids]);
+  return rows;
+}
+
 module.exports = {
   upsertUserBio, getWMUserById, updateSeenWelcomeUser, updateOneUserEmail, updateOneUserTelephone,
   getUserInfo, isEmailAlreadyUsed, isTelephoneAlreadyUsed, updateHideOneUserProfile,
   getAllBlockedAthletes, insertOneBlockedUser, deleteOneBlockedUser, getAllVisiblesAthleteLists,
   verifyVisibilityAndGetEmail, syncUserIdentity, syncAllUsersIdentity, getWMgender,
-  getAvatarFilenameById, getAvatarFilenamesByIds
+  getAvatarFilenameById, getAvatarFilenamesByIds, getAthleteProfileById, assertCanViewAthlete,
+  getWMProfilesByIds, getCompetitionCountsByIds
   // upsertUserLevel, deleteAllUserLevels
 }

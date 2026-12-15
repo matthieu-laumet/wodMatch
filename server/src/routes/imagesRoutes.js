@@ -29,11 +29,12 @@ router.get('/get-one-photo/:filename(*)', imagesController.getImage);
 // ==================== PROTECTION ====================
 router.use(validateProtectedRoutes([
   '/upload-temp-images', '/get-user-temp-images', '/delete-temp-image', '/reorder-temp-images',
-  '/list-temp-images', '/temp', '/avatar'
+  '/list-temp-images', '/temp', '/avatar', '/user-photo'
 ]));
 router.use(verifyJWT); // Tout ce qui suit nécessite JWT
 // ====================================================
 router.get('/list-temp-images', imagesController.listTempImagesNames);
+router.get('/user-photo/:id_user/:filename', imagesController.getUserPhoto);
 router.get('/temp/:filename', imagesController.getTempImage);
 router.get('/get-user-temp-images', imagesController.getUserTempImages);
 router.get('/avatar/:id_user', imagesController.getUserAvatar);

@@ -24,7 +24,7 @@ export function RingAvatar({ person, kind, size = 52, surface = Colors.white }: 
   const badge = Math.round(size / 3) + 4;
   return (
     <View style={{ width: size, height: size }} accessibilityLabel={`${person.name}, ${kind === 'like' ? 'like à traiter' : 'match'}`}>
-      <View style={[styles.ring, { width: size, height: size, borderRadius: size / 2, borderColor: color }]}>
+      <View style={[styles.ring, { width: size, height: size, borderRadius: 12, borderColor: color }]}>
         {person.photoUrl && !failed ? (
           <Image
             source={{ uri: person.photoUrl, headers: person.photoHeaders }}
@@ -68,7 +68,7 @@ export function AvatarRow({ people, kind, size = 52, max = 3, surface }: { peopl
     <View style={styles.avatarRow}>
       {shown.map((p, i) => <RingAvatar key={`${p.name}-${i}`} person={p} kind={kind} size={size} surface={surface} />)}
       {rest > 0 && (
-        <View style={[styles.more, { width: size, height: size, borderRadius: size / 2 }]}>
+        <View style={[styles.more, { width: size, height: size, borderRadius: 12 }]}>
           <Text style={styles.moreText}>+{rest}</Text>
         </View>
       )}

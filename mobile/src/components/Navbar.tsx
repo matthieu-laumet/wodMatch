@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { navigateGuarded } from '@/lib/leaveGuard';
+import { gray } from '@/constants/theme';
 
 const NAV_HEIGHT = 60;
 
@@ -56,6 +57,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: gray.g08,
   },
   logo: { width: 90, height: 36 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 12 },

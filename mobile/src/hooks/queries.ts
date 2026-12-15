@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../context/AuthContext';
-import type { Competition, EventMode, Favorite, JoinItem, RecruitItem, SearchMode, Tag, TeamProfile } from '../types/competition';
+import type { Competition, EventMode, Favorite, JoinItem, Liker, RecruitItem, SearchMode, Tag, TeamProfile } from '../types/competition';
 import { useWodzoneApi, useWodmatchApi } from '@/lib/api';
 import { toPerson } from '@/utils/avatar';
-import type { ApiPerson, RecruitMatch } from '../types/competition';
+import type { ApiPerson, AthleteExtras, RecruitMatch } from '../types/competition';
 
 export const useTags = () => {
   const api = useWodzoneApi();
@@ -158,7 +158,10 @@ export const useRegisterPushToken = () => {
 };
 
 type LikesHubApi = {
-  recruit: (Omit<RecruitItem, 'likers' | 'matches'> & { likers: ApiPerson[]; matches: RecruitMatch[] })[];
+  recruit: (Omit<RecruitItem, 'likers' | 'matches'> & {
+    likers: Liker[];
+    matches: RecruitMatch[];
+  })[];
   join: JoinItem[];
 };
 
@@ -174,9 +177,31 @@ export function useLikesHub() {
       join: data.join,
       recruit: data.recruit.map((r) => ({
         ...r,
-        likers: r.likers.map((p) => toPerson(p, token)),
+        team: {
+          ...r.team,
+          slots: r.team.slots.map((s) => ({
+            ...s,
+            member: s.member ? { ...s.member, ...toPerson(s.member, token) } : null,
+          })),
+        },
+        likers: r.likers.map((p) => ({ ...p, ...toPerson(p, token) })),
         matches: r.matches.map((m) => ({ ...toPerson(m, token), id: m.matchId, step: m.step })),
       })),
     }),
   });
 }
+
+export type AthleteProfile = Omit<ReturnType<typeof toPerson>, keyof AthleteExtras> & AthleteExtras;
+
+export const useAthleteProfile = (id_user: number) => {
+  const api = useWodmatchApi();
+  const { getAccessToken } = useAuth();
+  const token = getAccessToken();
+
+  return useQuery<ApiPerson & AthleteExtras, Error, AthleteProfile>({
+    queryKey: ['athlete', id_user],
+    queryFn: () => api(`/users/get-athlete-profile/${id_user}`),
+    select: (p) => ({ ...p, ...toPerson(p, token) }) as unknown as AthleteProfile,
+    enabled: !!id_user,
+  });
+};

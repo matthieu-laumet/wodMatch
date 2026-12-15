@@ -2,9 +2,12 @@ const pool = require('../../db/db_config');
 const zone = () => pool({ bdd: 'WODZONE' });
 
 async function getZoneUsersByIds(ids) {
-  const { rows } = await zone().query(
-    'SELECT id, INITCAP(first_name) AS first_name FROM wodzone.users WHERE id = ANY($1::int[])',
-    [ids]);
+  const { rows } = await pool({ bdd: 'WODZONE' }).query(`
+    SELECT u.id, INITCAP(u.first_name) AS first_name, c.name AS club_name
+    FROM wodzone.users u
+    LEFT JOIN wodzone.clubs c ON c.id_club = u.id_club
+    WHERE u.id = ANY($1::int[]);`, [ids]);
+
   return rows;
 }
 

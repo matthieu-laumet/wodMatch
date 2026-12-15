@@ -1,6 +1,6 @@
-const { getWMUserById, updateHideOneUserProfile, getAllBlockedAthletes, insertOneBlockedUser, deleteOneBlockedUser, getAllVisiblesAthleteLists, verifyVisibilityAndGetEmail, syncUserIdentity } = require("../models/users.model");
+const { getWMUserById, updateHideOneUserProfile, getAllBlockedAthletes, insertOneBlockedUser, deleteOneBlockedUser, getAllVisiblesAthleteLists, verifyVisibilityAndGetEmail, syncUserIdentity, getAthleteProfileById } = require("../models/users.model");
 const { onboardingUserService, updateUserProlfilService, updateUserService } = require("../services/users.service");
-
+const { listUserTempFilenamesService } = require("../services/leevia.service");
 
 async function getCurrentWMUser(req, res) {
   try {
@@ -127,7 +127,30 @@ async function getVisiblesAthleteLists(req, res) {
   }
 }
 
+async function getAthleteProfile(req, res) {
+  try {
+    const id_athlete = Number(req.params.id_user);
+    if (!Number.isInteger(id_athlete) || id_athlete <= 0) {
+      return res.status(400).json({ error: 'Requête invalide' });
+    }
+    const result = await getAthleteProfileById({ id_user: id_athlete, id_viewer: req.id_user });
+    let photos = [];
+    try {
+      const slot = n => (/^\d+-/.test(n) ? parseInt(n, 10) : 99);
+      photos = (await listUserTempFilenamesService(id_athlete))
+        .map(f => f.filename.split('/').pop())
+        .sort((a, b) => slot(a) - slot(b));
+    } catch (e) {
+      console.error('[getAthleteProfile] photos', e.message); // le profil s'affiche quand même
+    }
+    res.status(200).send({ ...result, photos });
+  } catch (error) {
+    console.log('[getAthleteProfile]', error.message);
+    res.status(error.status || 500).json({ error: error.status ? error.message : 'Erreur serveur' });
+  }
+}
+
 module.exports = {
   onboardingUser, getCurrentWMUser, updateUserProlfil, updateUserEmail, updateUserTelephone, handleHideUserProfil,
-  getBlockedAthlets, addBlockedUser, deleteBlockedUser, getVisiblesAthleteLists
+  getBlockedAthlets, addBlockedUser, deleteBlockedUser, getVisiblesAthleteLists, getAthleteProfile
 }
