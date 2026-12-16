@@ -108,7 +108,7 @@ export default function AthleteProfile() {
     <View style={styles.root}>
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: 120 }}
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -266,15 +266,40 @@ export default function AthleteProfile() {
       </Pressable>
 
       {showActions && (
-        <BlurView intensity={30} tint="light" style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, 12) }]}>
-          <Pressable style={[styles.actionBtn, styles.noRepBtn]} disabled={respond.isPending} onPress={() => answer('pass')}>
-            <Ionicons name="close" size={22} color={Colors.ink} />
-            <Text style={[styles.actionText, { color: Colors.ink }]}>No rep</Text>
-          </Pressable>
-          <Pressable style={[styles.actionBtn, styles.matchBtn]} disabled={respond.isPending} onPress={() => answer('like')}>
-            <Ionicons name="heart" size={20} color="#fff" />
-            <Text style={styles.actionText}>Match</Text>
-          </Pressable>
+        <BlurView
+          intensity={40}
+          tint="light"
+          style={[styles.actionBar, { paddingBottom: Math.max(insets.bottom, 8) }]}
+        >
+          <View style={styles.actionRow}>
+            <Pressable
+              style={styles.actionItem}
+              disabled={!!busy}
+              onPress={() => answer('pass')}
+              accessibilityRole="button"
+              accessibilityLabel="No rep"
+            >
+              <View style={[styles.circle, styles.noRepCircle]}>
+                <Ionicons name="close" size={36} color={Colors.ink} />
+              </View>
+              <Text style={styles.actionText}>No rep</Text>
+            </Pressable>
+
+            <Pressable
+              style={styles.actionItem}
+              disabled={!!busy}
+              onPress={() => answer('like')}
+              accessibilityRole="button"
+              accessibilityLabel="Rep validée"
+            >
+              <View style={[styles.circle, styles.matchCircle]}>
+                <Ionicons name="checkmark" size={36} color="#fff" />
+              </View>
+              <Text style={styles.actionText}>Rep validée</Text>
+            </Pressable>
+          </View>
+
+          <Text style={styles.actionHint}>Rep validée = c’est un match, le chat s’ouvre.</Text>
         </BlurView>
       )}
 
@@ -300,6 +325,27 @@ export default function AthleteProfile() {
 }
 
 const styles = StyleSheet.create({
+  actionBar: {
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    paddingHorizontal: PAD, paddingTop: 10, gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.35)', // translucide, sinon le flou ne se voit pas
+    borderTopWidth: 1, borderTopColor: gray.g04,
+    overflow: 'hidden',
+  },
+  actionRow: { flexDirection: 'row', justifyContent: 'center', gap: 28, paddingTop: 12 },
+  actionItem: { width: 90, alignItems: 'center', gap: 4 },
+  circle: {
+    width: 60, height: 60, borderRadius: 30,
+    alignItems: 'center', justifyContent: 'center',
+    shadowColor: '#000', shadowOpacity: 0.1, shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  noRepCircle: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#DDD' },
+  matchCircle: { backgroundColor: '#17A34A' },
+  actionText: { fontSize: 15, fontWeight: '800', color: Colors.ink, marginBottom: 6, marginTop: 6 },
+  actionHint: { fontSize: 12, fontWeight: '600', color: gray.g07, textAlign: 'center' },
+
   overlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.35)',
@@ -313,14 +359,6 @@ const styles = StyleSheet.create({
   },
   overlayText: { color: '#fff', fontSize: 14, fontWeight: '600' },
 
-  actionBar: {
-    position: 'absolute', left: 0, right: 0, bottom: 0,
-    flexDirection: 'row', gap: 12,
-    paddingHorizontal: PAD, paddingTop: 12,
-    backgroundColor: 'rgba(255,255,255,0.35)', // transparent, sinon le flou n'est pas visible
-    borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.08)',
-    overflow: 'hidden',
-  },
   actionBtn: {
     flex: 1, flexDirection: 'row', gap: 8,
     alignItems: 'center', justifyContent: 'center',
@@ -329,7 +367,6 @@ const styles = StyleSheet.create({
   },
   noRepBtn: { backgroundColor: '#fff', borderColor: Colors.ink },
   matchBtn: { backgroundColor: '#87BA7E', borderColor: Colors.greenText }, // même vert que le bouton like du swipe (ou hub.match)
-  actionText: { fontSize: 16, fontWeight: '800', color: '#fff' },
 
   funRep: { 
     backgroundColor: '#FFF',

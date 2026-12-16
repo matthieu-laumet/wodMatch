@@ -10,6 +10,7 @@ const RED = '#df0000';
 
 type Item = {
   path: string;
+  alsoActive?: string[]; // autres routes qui allument le même onglet
   family?: 'ion' | 'mi';
   icon: string;
   iconActive: string;
@@ -18,7 +19,7 @@ type Item = {
 
 const ITEMS: Item[] = [
   { path: '/', icon: 'trophy-outline', iconActive: 'trophy', size: 26 },
-  { path: '/likeMatch', icon: 'heart-outline', iconActive: 'heart', size: 26 },
+  { path: '/likeMatch', alsoActive: ['/hub'], icon: 'heart-outline', iconActive: 'heart', size: 26 },
   { path: '/chat', icon: 'chatbubble-outline', iconActive: 'chatbubble', size: 26 },
   { path: '/profil', icon: 'person-outline', iconActive: 'person', size: 30 },
 ];
@@ -56,12 +57,15 @@ export default function Footer() {
       ]
     : ITEMS;
 
-  const isActive = (path: string) => path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(path + '/');
+  const matches = (path: string) =>
+    path === '/' ? pathname === '/' : pathname === path || pathname.startsWith(path + '/');
+
+  const isActive = (item: Item) => [item.path, ...(item.alsoActive ?? [])].some(matches);
 
   return (
     <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom - 16, 6) }]}>
       {items.map(item => {
-        const active = isActive(item.path);
+        const active = isActive(item);
         const Icon: any = item.family === 'mi' ? MaterialIcons : Ionicons;
 
         return (

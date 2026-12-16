@@ -107,9 +107,10 @@ async function getLikesHubService({ id_user }) {
       },
       likers: (likesByTeam.get(t.id_team) ?? []).map(l => person(l.id_user)),
       matches: (matchesByTeam.get(t.id_team) ?? []).map(m => ({
-        ...person(m.id_user),   // id (user), name, avatarVersion
+        ...person(m.id_user),
         matchId: m.id_match,
         step: m.status,
+        id_conversation: m.id_conversation,
       })),
     }));
 
@@ -126,7 +127,10 @@ async function getLikesHubService({ id_user }) {
         .join(' · '),
       searchActive: true,
       likers: (likesByComp.get(id) ?? []).map(l => ({ id: String(l.id_team), name: l.name })),
-      matches: (matchesByComp.get(id) ?? []).map(m => ({ id: m.id_match, name: m.name, step: m.status })),
+      matches: (matchesByComp.get(id) ?? []).map(m => ({
+        id: m.id_match, name: m.name, step: m.status,
+        id_conversation: m.id_conversation,
+      })),
     }));
 
   return { recruit, join };

@@ -8,6 +8,7 @@ const cors = require('cors');
 const corsOptions = require('./config/corsOptions');
 const cookieParser = require('cookie-parser');
 const credentials = require('./middleware/credentials');
+const { initSocket } = require('./src/socket');
 
 const http = require('http');
 const server = http.createServer(app);
@@ -35,6 +36,7 @@ app.use(session({
 
 
 app.use('/api/competitions', require('./src/routes/competitionsRoutes'));
+app.use('/api/conversations', require('./src/routes/conversations.routes'));
 app.use('/api/images', require('./src/routes/imagesRoutes'));
 app.use('/api/feed', require('./src/routes/feedRoutes'));
 app.use('/api/funReps', require('./src/routes/funRepsRoutes'));
@@ -49,9 +51,11 @@ app.get('/api', (req, res) => {
   res.sendStatus(200);  // Renvoie uniquement le statut 200
 });
 
+initSocket(server);
 
-server.listen(process.env.PORT || 5001, () => {
-  console.log(`serveur has started on port ${process.env.PORT}`)
-})
+const PORT = process.env.PORT || 5001;
+server.listen(PORT, () => {
+  console.log(`serveur has started on port ${PORT}`);
+});
 
 module.exports = app;

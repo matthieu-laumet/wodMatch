@@ -23,14 +23,14 @@ export function Stat({ label, value }: { label: string; value: string }) {
 }
 
 /** Avatar rond : anneau + badge (♥ rouge = like, ✓ vert = match). `surface` = couleur du fond derrière, pour détourer le badge. */
-export function RingAvatar({ person, kind, size = 52, surface = Colors.white, showBadge = true }:
-  { person: Person; kind: Kind; size?: number; surface?: string; showBadge?: boolean }) {
+export function RingAvatar({ person, kind, size = 52, surface = Colors.white, showBadge = true, isRound = false }:
+  { person: Person; kind: Kind; size?: number; surface?: string; showBadge?: boolean; isRound?: boolean }) {
   const [failed, setFailed] = useState(false);
   const color = kind === 'like' ? hub.like : hub.match;
   const badge = Math.round(size / 3) + 4;
   return (
     <View style={{ width: size, height: size }} accessibilityLabel={`${person.name}, ${kind === 'like' ? 'like à traiter' : 'match'}`}>
-      <View style={[styles.ring, { width: size, height: size, borderRadius: 12, borderColor: color }]}>
+      <View style={[styles.ring, { width: size, height: size, borderRadius: isRound ? size / 2 : 12, borderColor: color }]}>
         {person.photoUrl && !failed ? (
           <Image source={{ uri: person.photoUrl, headers: person.photoHeaders }} style={styles.photo} onError={() => setFailed(true)} />
         ) : (

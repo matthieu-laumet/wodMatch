@@ -10,8 +10,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import { userToPerson } from '@/utils/avatar';
 
+const AMBER = '#F59E0B';
+const AMBER_TEXT = '#92400E';
 const GAP = 8;
 const COLS = 5;
+
+const Badge = ({ n }: { n: number }) => (
+  <View style={styles.badge}>
+    <Text style={styles.badgeText}>{n}</Text>
+  </View>
+);
 
 export default function HubDetail() {
   const router = useRouter();
@@ -50,6 +58,20 @@ export default function HubDetail() {
       params: { id_user: String(userId), id_competition, id_team: String(recruit?.team.id ?? '') },
     });
 
+  const openChat = (idConv: number | null) => {
+    if (idConv) router.push(`/chat/${idConv}`);
+  };
+
+  const openValidate = () => todo('valider', id); // à brancher sur l'écran « Rep validée / No rep »
+  const firstName = (name: string) => name.split(' ')[0];
+
+  // Heures restantes avant expiration (48 h après proposed_at). null si la date n'est pas dans la donnée.
+  const hoursLeft = (m: unknown) => {
+    const at = (m as { proposedAt?: string }).proposedAt;
+    if (!at) return null;
+    return Math.max(0, Math.ceil(48 - (Date.now() - new Date(at).getTime()) / 36e5));
+  };
+
   if (isLoading) return <ActivityIndicator style={{ marginTop: 32 }} />;
   if (!c) return <Text style={styles.empty}>Compétition introuvable.</Text>;
 
@@ -58,7 +80,7 @@ export default function HubDetail() {
     <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: 40 }}>
       {/* ===== EN-TÊTE NOIR ===== */}
       <View style={styles.dark}>
-        <Pressable style={styles.close} onPress={goBack} hitSlop={12}>
+        <Pressable style={styles.close} onPress={goBack} hitSlop={12} accessibilityLabel="Fermer">
           <Ionicons name="close" size={24} color={Colors.white} />
         </Pressable>
         <View style={styles.darkRow}>
@@ -68,7 +90,7 @@ export default function HubDetail() {
         <View style={styles.row}>
           <Text style={styles.division}>{recruit ? recruit.team.division : 'Tu cherches une team'}</Text>
           <Text style={styles.darkKicker}>
-            {recruit ? `${recruit.team.name}` : `${join?.division} · ${formatDate(c.startDate)}`}
+            {recruit ? recruit.team.name : `${join?.division} · ${formatDate(c.startDate)}`}
           </Text>
         </View>
 
@@ -94,7 +116,7 @@ export default function HubDetail() {
                       </>
                     ) : (
                       <>
-                        <Text style={[styles.slotText, target ? { color: '#FF4B57' } : { color: '#AAA' }]}>
+                        <Text style={[styles.slotText, { color: target ? '#FF4B57' : '#AAA' }]}>
                           {target ? 'Place visée' : 'Libre'}
                         </Text>
                         {target && s.gender ? (
@@ -110,100 +132,97 @@ export default function HubDetail() {
       </View>
 
       <View style={styles.body}>
-        {/* ===== JE RECRUTE : candidats (même carte pour tous, clic = profil) ===== */}
+        {/* ===== JE RECRUTE : à traiter (bandeau) ===== */}
         {candidates.length > 0 && (
           <View style={styles.block}>
-            <View style={styles.head}>
-              <Text style={styles.title}>
-                {candidates.length} candidat{candidates.length > 1 ? 's' : ''}
-                {targetIdx >= 0 ? ` · place ${targetIdx + 1}` : ''}
-              </Text>
+            <View style={styles.headRow}>
+              <Text style={styles.title}>Likes reçus</Text>
+              <Badge n={candidates.length} />
             </View>
-
-            {candidates.map((p) => {
-              const level = p.levels?.[0];
-              const compets = p.competitions
-                ? `${p.competitions} compétition${p.competitions > 1 ? 's' : ''}`
-                : null;
-              const details = [level, compets].filter(Boolean).join(' · ');
-
-              return (
-                <Pressable key={p.id} style={[styles.card, styles.cardRow]} onPress={() => openProfile(p.id)}>
-                  <View style={styles.row}>
-                    <RingAvatar person={p} kind="like" size={52} />
-                    <View style={styles.flex}>
-                      <Text style={styles.nameSmall} numberOfLines={1}>
-                        {p.name}{p.age ? `, ${p.age} ans` : ''}
-                      </Text>
-                      {!!p.club && <Text style={styles.sub} numberOfLines={1}>{p.club}</Text>}
-                      {!!details && <Text style={styles.subLight} numberOfLines={1}>{details}</Text>}
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={Colors.red} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+              <Pressable
+                style={styles.stItem}
+                onPress={openValidate}
+                accessibilityLabel={`Traiter les ${candidates.length} likes`}
+              >
+                <View style={styles.likesTile}>
+                  <Text style={styles.likesCount}>{candidates.length}</Text>
+                </View>
+                <Text style={styles.stName}>Likes</Text>
+              </Pressable>
+              {candidates.map((p) => (
+                <Pressable key={p.id} style={styles.stItem} onPress={() => openProfile(p.id)}>
+                  <View>
+                    <RingAvatar person={p} kind="like" size={64} isRound={true}/>
+                    <View style={styles.redDot} />
                   </View>
+                  <Text style={styles.stName} numberOfLines={1}>{firstName(p.name)}</Text>
                 </Pressable>
-              );
-})}
+              ))}
+            </ScrollView>
           </View>
         )}
 
-        {/* ===== JE RECRUTE : matchs, propositions, intégrés ===== */}
-        {rActive.length > 0 && (
+        {/* ===== JE RECRUTE : proposition envoyée ===== */}
+        {rProposed.length > 0 && (
           <View style={styles.block}>
-            <View style={styles.head}>
-              <Text style={styles.title}>Matchs</Text>
-              <Text style={styles.hint}>chat ouvert</Text>
-            </View>
-            {rActive.map((m) => {
-              const blocked = step(m) === 'on_hold' || rProposed.length > 0;
+            <Text style={styles.title}>Proposition envoyée</Text>
+            {rProposed.map((m) => {
+              const h = hoursLeft(m);
               return (
-                <View key={m.id} style={styles.card}>
-                  <View style={styles.row}>
-                    <RingAvatar person={m} kind="match" size={52} />
-                    <View style={styles.flex}>
-                      <Text style={styles.nameSmall}>{m.name}</Text>
-                      <Text style={styles.sub}>
-                        {step(m) === 'on_hold' ? 'Cet athlète a une proposition en cours' : 'Match en cours'}
-                      </Text>
-                    </View>
+                <View key={m.id} style={styles.proposalCard}>
+                  <RingAvatar person={m} kind="match" size={56} />
+                  <View style={styles.flex}>
+                    <Text style={styles.nameSmall}>{m.name}</Text>
+                    <Text style={styles.waiting}>
+                      {h === null ? 'En attente · expire sous 48 h' : `En attente · expire dans ${h} h`}
+                    </Text>
                   </View>
-                  <View style={styles.row}>
-                    <Pressable style={[styles.btn, styles.btnOutline, styles.flex]} onPress={() => todo('chat', m.id)}>
-                      <Text style={[styles.btnText, { color: Colors.ink }]}>Chat</Text>
-                    </Pressable>
-                    <Pressable
-                      style={[styles.btn, styles.btnPrimary, styles.flex, blocked && styles.disabled]}
-                      disabled={blocked}
-                      onPress={() => todo('proposer', m.id)}
-                    >
-                      <Text style={styles.btnText}>Intégrer</Text>
-                    </Pressable>
-                  </View>
+                  <Pressable style={styles.btnSmall} onPress={() => todo('annuler', m.id)}>
+                    <Text style={styles.btnSmallText}>Annuler</Text>
+                  </Pressable>
                 </View>
               );
             })}
           </View>
         )}
 
-        {rProposed.length > 0 && (
+        {/* ===== JE RECRUTE : messages (un tap sur la ligne = chat) ===== */}
+        {rActive.length > 0 && (
           <View style={styles.block}>
-            <View style={styles.head}>
-              <Text style={styles.title}>Proposition envoyée</Text>
-              <Text style={styles.hint}>en attente</Text>
+            <View style={{ ...styles.headRow, marginTop: candidates.length ? 12 : 0 }}>
+              <Text style={styles.title}>Messages</Text>
+              <Badge n={rActive.length} />
             </View>
-            {rProposed.map((m) => (
-              <View key={m.id} style={styles.card}>
-                <View style={styles.row}>
-                  <RingAvatar person={m} kind="match" size={52} />
-                  <View style={styles.flex}>
-                    <Text style={styles.nameSmall}>{m.name}</Text>
-                    <Text style={styles.sub}>En attente de sa réponse · expire sous 48 h</Text>
-                  </View>
-                </View>
-                <Pressable style={[styles.btn, styles.btnOutline]} onPress={() => todo('annuler', m.id)}>
-                  <Text style={[styles.btnText, { color: Colors.ink }]}>Annuler la proposition</Text>
-                </Pressable>
-              </View>
-            ))}
+            <View style={styles.msgList}>
+              {rActive.map((m, i) => {
+                const onHold = step(m) === 'on_hold';
+                const blocked = onHold || rProposed.length > 0;
+                const preview = onHold
+                  ? 'Cet athlète a une proposition en cours'
+                  : (m as { lastMessage?: string }).lastMessage ?? 'Match en cours';
+
+                return (
+                  <Pressable key={m.id} style={[styles.msgRow, i === 0 && { borderTopWidth: 0 }]} onPress={() => openChat(m.id_conversation)}>
+                    <RingAvatar person={m} kind="match" size={56} />
+                    <View style={styles.flex}>
+                      <Text style={styles.nameSmall}>{m.name}</Text>
+                      <Text style={styles.preview} numberOfLines={1}>{preview}</Text>
+                    </View>
+                    <Pressable
+                      style={[styles.btnInt, blocked && styles.btnIntOff]}
+                      disabled={blocked}
+                      onPress={() => todo('proposer', m.id)}
+                    >
+                      <Text style={[styles.btnIntText, blocked && styles.btnIntTextOff]}>Intégrer</Text>
+                    </Pressable>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {rProposed.length > 0 && (
+              <Text style={styles.note}>Une seule proposition à la fois pour cette place.</Text>
+            )}
           </View>
         )}
 
@@ -269,7 +288,7 @@ export default function HubDetail() {
                     </Text>
                   </View>
                 </View>
-                <Pressable style={[styles.btn, styles.btnOutline]} onPress={() => todo('chat', m.id)}>
+                <Pressable style={[styles.btn, styles.btnOutline]} onPress={() => openChat(m.id_conversation)}>
                   <Text style={[styles.btnText, { color: Colors.ink }]}>Chat</Text>
                 </Pressable>
               </View>
@@ -304,17 +323,14 @@ export default function HubDetail() {
 }
 
 const styles = StyleSheet.create({
-  cardRow: { minHeight: 92, justifyContent: 'center' },
-  subLight: { fontSize: 12, color: Colors.muted, marginTop: 2 },
-
   screen: { flex: 1, backgroundColor: '#F4F4F2' },
+  msgList: { borderTopWidth: 1.5, borderTopColor: gray.g05 },
   flex: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   empty: { fontSize: 14, color: Colors.muted, padding: 16 },
-  disabled: { opacity: 0.35 },
 
   // en-tête noir
-  dark: { backgroundColor: hub.night, padding: 16, paddingTop: 16, gap: 10 },
+  dark: { backgroundColor: hub.night, padding: 16, gap: 10 },
   close: {
     position: 'absolute', top: 12, right: 12, zIndex: 10,
     width: 36, height: 36, borderRadius: 18,
@@ -328,12 +344,12 @@ const styles = StyleSheet.create({
   },
   darkKicker: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', color: '#777' },
   division: {
-    backgroundColor: gray.g03, padding: 6, paddingLeft: 12, paddingRight: 12,
+    backgroundColor: gray.g03, paddingVertical: 6, paddingHorizontal: 12,
     borderRadius: 8, fontSize: 11, fontWeight: '500',
   },
 
   // places de la team
-  slots: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  slots: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, marginTop: 4 },
   slot: {
     aspectRatio: 1, borderRadius: 12, borderWidth: 2,
     alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
@@ -351,27 +367,72 @@ const styles = StyleSheet.create({
   body: { padding: 16, gap: 18 },
   block: { gap: 12 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 8,  },
   title: {
     fontFamily: fonts.display, fontSize: 18, fontWeight: '800',
     fontStyle: 'italic', textTransform: 'uppercase', color: Colors.ink,
   },
   hint: { fontSize: 13, color: Colors.muted },
+  badge: {
+    minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9,
+    backgroundColor: Colors.red, alignItems: 'center', justifyContent: 'center',
+  },
+  badgeText: { fontSize: 11, fontWeight: '800', color: Colors.white },
 
-  // cartes
+  // bandeau « à traiter »
+  strip: { gap: 14, paddingVertical: 2 },
+  stItem: { width: 64, alignItems: 'center', gap: 4 },
+  likesTile: {
+    width: 64, height: 64, borderRadius: 32, borderWidth: 3, borderColor: Colors.red,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  likesCount: { fontSize: 28, fontWeight: '800', color: Colors.red },
+  stName: { fontSize: 12, fontWeight: '600', color: Colors.ink },
+  redDot: {
+    position: 'absolute', top: 2, right: 0, width: 14, height: 14, borderRadius: 7,
+    backgroundColor: Colors.red, borderWidth: 3, borderColor: '#F4F4F2',
+  },
+
+  // proposition envoyée
+  proposalCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12,
+    backgroundColor: Colors.white, borderWidth: 1.5, borderColor: AMBER, borderRadius: 20,
+  },
+  waiting: { fontSize: 13, fontWeight: '700', color: AMBER_TEXT, marginTop: 4 },
+  btnSmall: {
+    height: 44, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1.5,
+    borderColor: '#C9C9CF', backgroundColor: Colors.white, alignItems: 'center', justifyContent: 'center',
+  },
+  btnSmallText: { fontSize: 14, fontWeight: '700', color: Colors.ink },
+
+  // messages
+  msgRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    paddingVertical: 10, borderTopWidth: 1, borderColor: gray.g03,
+  },
+  preview: { fontSize: 14, color: Colors.muted, marginTop: 2 },
+  btnInt: {
+    height: 44, paddingHorizontal: 16, borderRadius: 12,
+    backgroundColor: Colors.ink, alignItems: 'center', justifyContent: 'center',
+  },
+  btnIntOff: { backgroundColor: '#EDEDF0' },
+  btnIntText: { fontSize: 14, fontWeight: '700', color: Colors.white },
+  btnIntTextOff: { color: '#8A8A90' },
+  note: { fontSize: 12, color: Colors.muted },
+
+  // cartes (côté « je cherche » et « intégrés »)
   card: {
     backgroundColor: Colors.white, borderWidth: 1, borderColor: gray.g05,
     borderRadius: 16, padding: 16, gap: 12,
   },
   nameSmall: { fontSize: 16, fontWeight: '700', color: Colors.ink },
   sub: { fontSize: 13, fontWeight: '700', color: Colors.muted, marginTop: 4 },
-  subAlert: { color: Colors.red, fontWeight: '700' },
 
   // boutons
   btn: {
     borderRadius: 16, paddingVertical: 15, alignItems: 'center', justifyContent: 'center',
     borderWidth: 2, borderColor: 'transparent',
   },
-  btnPrimary: { backgroundColor: Colors.ink },
   btnGreen: { backgroundColor: hub.match },
   btnOutline: { backgroundColor: Colors.white, borderColor: Colors.ink },
   btnText: { fontSize: 16, fontWeight: '800', color: Colors.white },

@@ -140,8 +140,11 @@ export function useSwipe(id_competition: number) {
     onError: (_e, _v, ctx) => {
       if (ctx?.prev) qc.setQueryData(key, ctx.prev);
     },
+    onSuccess: ({ match }) => {
+      if (match) qc.invalidateQueries({ queryKey: ['conversations'] });
+    },
     onSettled: () => {
-      qc.invalidateQueries({ queryKey: ['likesHub'] }); // ← ajout
+      qc.invalidateQueries({ queryKey: ['likesHub'] });
       if ((qc.getQueryData<TeamProfile[]>(key)?.length ?? 0) <= 3) {
         qc.invalidateQueries({ queryKey: key });
       }
@@ -185,7 +188,13 @@ export function useLikesHub() {
           })),
         },
         likers: r.likers.map((p) => ({ ...p, ...toPerson(p, token) })),
-        matches: r.matches.map((m) => ({ ...toPerson(m, token), id: m.matchId, step: m.step })),
+        matches: r.matches.map((m) => ({
+          ...toPerson(m, token),
+          id: m.matchId,
+          step: m.step,
+          id_conversation: m.id_conversation,
+          id_user: Number(m.id), // "2" -> 2
+        })),
       })),
     }),
   });
@@ -212,6 +221,9 @@ export function useRespondToLike() {
   return useMutation({
     mutationFn: (v: { id_team: number; id_user_to: number; direction: 'like' | 'pass' }) =>
       api('/swipes/respond-to-like', { method: 'POST', body: JSON.stringify(v) }) as Promise<{ match: boolean }>,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['likesHub'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['likesHub'] });
+      qc.invalidateQueries({ queryKey: ['conversations'] });
+    },
   });
 }

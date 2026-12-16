@@ -65,7 +65,8 @@ export type TeamProfile = {
 
 // Types de l'écran. Chaque champ indique la table / colonne d'où il viendra.
 
-export type PipelineStep = 'match' | 'exchange' | 'wod_test' | 'roster';
+export type PipelineStep =
+  'matched' | 'proposed' | 'on_hold' | 'confirmed' | 'declined' | 'expired' | 'withdrawn' | 'closed';
 
 /** Quelqu'un (ou une team) qui m'a liké : swipes.direction = 'like' */
 /** Athlète qui a liké ma team (onglet « Je recrute ») */
@@ -85,9 +86,11 @@ export interface Liker {
 /** matches.status -> étape du pipeline */
 export interface MatchSummary {
   id: number; // id_match
+  id_conversation: number | null; // ← ajout
   name: string;
   step: PipelineStep;
   nextLabel?: string; // ex. 'WOD test sam. 14'
+  id_user?: number; // id de l'athlète
 }
 
 export interface Slot {
@@ -124,6 +127,7 @@ export type ApiPerson = {
 
 export type RecruitMatch = ApiPerson & {
   matchId: number;
+  id_conversation: number | null; // ← ajout
   step: RecruitItem['matches'][number]['step'];
 };
 

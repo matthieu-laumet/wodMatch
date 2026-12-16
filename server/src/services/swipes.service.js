@@ -1,3 +1,4 @@
+const { createConversation } = require('../models/conversations.model');
 const { isTeamSwipable, insertSwipe, hasTeamLikedUser, insertMatch, hasUserLikedTeam, insertTeamSwipe } = require('../models/swipes.model');
 const { getTeamIfOwner } = require('../models/teams.model');
 const { withTransaction } = require('../utils/pool.utils');
@@ -19,6 +20,7 @@ async function recordSwipeService({ id_user, id_competition, id_team_to, directi
     if (!liked) return { match: false, kind: 'like' };
 
     await insertMatch({ id_competition, id_team: id_team_to, id_user }, db);
+    await createConversation({ id_team: id_team_to, id_user }, db);
     return { match: true, kind: 'match' };
   });
 
@@ -46,10 +48,11 @@ async function respondToLikeService({ id_user, id_team, id_user_to, direction })
     }, db);
     if (!created) throw Object.assign(new Error('Déjà traité'), { status: 409 });
 
-    if (direction === 'like') {
+    if (direction === 'like') { // match
       await insertMatch({
         id_competition: team.id_competition, id_team, id_user: id_user_to, status: 'matched',
       }, db);
+      await createConversation({ id_team, id_user: id_user_to }, db);
     }
     return { match: direction === 'like' };
   });

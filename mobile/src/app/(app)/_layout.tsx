@@ -3,10 +3,12 @@ import { OnboardingProvider } from '@/context/OnboardingContext';
 import { Stack } from 'expo-router';
 import Navbar from '../../components/Navbar';
 import Footer from '@/components/Footer';
+import { useChatSocket } from '@/hooks/useChat';
 
 export default function AppLayout() {
   const { user } = useAuth();
   const isNewUser = !user?.has_seen_wodmatch_welcome;
+  useChatSocket();
 
   return (
     <OnboardingProvider>

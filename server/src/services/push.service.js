@@ -1,3 +1,4 @@
+const { getMessagePushTargets } = require("../models/conversations.model");
 const { getLikePushData, getMatchPushData, deletePushTokens } = require("../models/pushTokens.model");
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -49,4 +50,20 @@ async function notifyMatch({ id_team, id_user, to }) {
   })));
 }
 
-module.exports = { sendPush, notifyCaptainOfLike, notifyMatch };
+
+async function notifyMessage({ message, id_users, sender_first_name }) {
+  const { id_conversation, id_sender, content } = message;
+  const targets = await getMessagePushTargets({ id_conversation, id_users });
+  if (!targets.length) return;
+
+  const name = sender_first_name ?? 'Nouveau message';
+  await sendPush(targets.map(t => ({
+    to: t.token,
+    sound: 'default',
+    title: t.id_athlete === id_sender ? name : `${name} · ${t.team_name}`,
+    body: content.length > 120 ? `${content.slice(0, 117)}...` : content,
+    data: { type: 'message', id_conversation, id_competition: t.id_competition },
+  })));
+}
+
+module.exports = { sendPush, notifyCaptainOfLike, notifyMatch, notifyMessage };
