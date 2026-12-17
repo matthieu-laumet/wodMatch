@@ -9,6 +9,8 @@ import { daysUntil, formatDate } from '@/utils/helper';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import { userToPerson } from '@/utils/avatar';
+import { useProposePlaceFlow } from '@/hooks/useProposePlaceFlow';
+import { ProposePlaceModal } from '@/components/ProposePlaceModal';
 
 const AMBER = '#F59E0B';
 const AMBER_TEXT = '#92400E';
@@ -29,6 +31,7 @@ export default function HubDetail() {
   const { data, isLoading } = useLikesHub();
   const [slotsW, setSlotsW] = useState(0);
   const slotW = slotsW > 0 ? (slotsW - GAP * (COLS - 1)) / COLS : 0;
+  const { openPropose, modalProps } = useProposePlaceFlow();
 
   // ---------- données ----------
   const id = Number(id_competition);
@@ -38,6 +41,7 @@ export default function HubDetail() {
 
   const step = (m: { step: unknown }) => m.step as string;
   const slots = recruit?.team.slots ?? [];
+  const freeSlots = recruit?.team.freeSlots ?? 0;
   const targetIdx = slots.findIndex((s) => s.filledBy === null);
   const candidates = recruit?.likers ?? [];
 
@@ -49,6 +53,12 @@ export default function HubDetail() {
   const jMatches = join?.matches ?? [];
   const jProposed = jMatches.filter((m) => step(m) === 'proposed');
   const jOthers = jMatches.filter((m) => step(m) !== 'proposed');
+  // Autres matchs du même athlète sur cette compétition (toutes teams confondues)
+  const otherMatchesOf = (m: { id: number | string; id_user?: number | string }) =>
+    (data?.recruit ?? [])
+      .filter((r) => r.competition.id === id)
+      .flatMap((r) => r.matches)
+      .filter((x) => x.id_user === m.id_user && x.id !== m.id).length;
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/likeMatch'));
   const todo = (what: string, ...args: unknown[]) => console.log('TODO', what, ...args); // à remplacer par les mutations
@@ -77,248 +87,257 @@ export default function HubDetail() {
 
   // ---------- écran ----------
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: 40 }}>
-      {/* ===== EN-TÊTE NOIR ===== */}
-      <View style={styles.dark}>
-        <Pressable style={styles.close} onPress={goBack} hitSlop={12} accessibilityLabel="Fermer">
-          <Ionicons name="close" size={24} color={Colors.white} />
-        </Pressable>
-        <View style={styles.darkRow}>
-          <Text style={styles.darkTitle}>{c.name}</Text>
-          <Countdown days={daysUntil(c.startDate)} style={{ paddingTop: 24 }} />
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.division}>{recruit ? recruit.team.division : 'Tu cherches une team'}</Text>
-          <Text style={styles.darkKicker}>
-            {recruit ? recruit.team.name : `${join?.division} · ${formatDate(c.startDate)}`}
-          </Text>
-        </View>
-
-        {recruit && (
-          <View style={styles.slots} onLayout={(e) => setSlotsW(e.nativeEvent.layout.width)}>
-            {slotsW > 0 &&
-              slots.map((s, i) => {
-                const filled = s.filledBy !== null;
-                const target = i === targetIdx;
-                return (
-                  <View
-                    key={i}
-                    style={[
-                      styles.slot,
-                      { width: slotW },
-                      filled ? styles.slotFilled : target ? styles.slotTarget : styles.slotFree,
-                    ]}
-                  >
-                    {filled ? (
-                      <>
-                        <SquareAvatar person={s.isOwner && me ? me : { name: 'M' }} />
-                        {s.isOwner && <View style={styles.ownerDot} />}
-                      </>
-                    ) : (
-                      <>
-                        <Text style={[styles.slotText, { color: target ? '#FF4B57' : '#AAA' }]}>
-                          {target ? 'Place visée' : 'Libre'}
-                        </Text>
-                        {target && s.gender ? (
-                          <Text style={[styles.slotText, { color: '#FF4B57' }]}>1 {s.gender}</Text>
-                        ) : null}
-                      </>
-                    )}
-                  </View>
-                );
-              })}
+    <>
+      <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: 40 }}>
+        {/* ===== EN-TÊTE NOIR ===== */}
+        <View style={styles.dark}>
+          <Pressable style={styles.close} onPress={goBack} hitSlop={12} accessibilityLabel="Fermer">
+            <Ionicons name="close" size={24} color={Colors.white} />
+          </Pressable>
+          <View style={styles.darkRow}>
+            <Text style={styles.darkTitle}>{c.name}</Text>
+            <Countdown days={daysUntil(c.startDate)} style={{ paddingTop: 24 }} />
           </View>
-        )}
-      </View>
+          <View style={styles.row}>
+            <Text style={styles.division}>{recruit ? recruit.team.division : 'Tu cherches une team'}</Text>
+            <Text style={styles.darkKicker}>
+              {recruit ? recruit.team.name : `${join?.division} · ${formatDate(c.startDate)}`}
+            </Text>
+          </View>
 
-      <View style={styles.body}>
-        {/* ===== JE RECRUTE : à traiter (bandeau) ===== */}
-        {candidates.length > 0 && (
-          <View style={styles.block}>
-            <View style={styles.headRow}>
-              <Text style={styles.title}>Likes reçus</Text>
-              <Badge n={candidates.length} />
+          {recruit && (
+            <View style={styles.slots} onLayout={(e) => setSlotsW(e.nativeEvent.layout.width)}>
+              {slotsW > 0 &&
+                slots.map((s, i) => {
+                  const filled = s.filledBy !== null;
+                  const target = i === targetIdx;
+                  return (
+                    <View
+                      key={i}
+                      style={[
+                        styles.slot,
+                        { width: slotW },
+                        filled ? styles.slotFilled : target ? styles.slotTarget : styles.slotFree,
+                      ]}
+                    >
+                      {filled ? (
+                        <>
+                          <SquareAvatar person={s.isOwner && me ? me : { name: 'M' }} />
+                          {s.isOwner && <View style={styles.ownerDot} />}
+                        </>
+                      ) : (
+                        <>
+                          <Text style={[styles.slotText, { color: target ? '#FF4B57' : '#AAA' }]}>
+                            {target ? 'Place visée' : 'Libre'}
+                          </Text>
+                          {target && s.gender ? (
+                            <Text style={[styles.slotText, { color: '#FF4B57' }]}>1 {s.gender}</Text>
+                          ) : null}
+                        </>
+                      )}
+                    </View>
+                  );
+                })}
             </View>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
-              <Pressable
-                style={styles.stItem}
-                onPress={openValidate}
-                accessibilityLabel={`Traiter les ${candidates.length} likes`}
-              >
-                <View style={styles.likesTile}>
-                  <Text style={styles.likesCount}>{candidates.length}</Text>
-                </View>
-                <Text style={styles.stName}>Likes</Text>
-              </Pressable>
-              {candidates.map((p) => (
-                <Pressable key={p.id} style={styles.stItem} onPress={() => openProfile(p.id)}>
-                  <View>
-                    <RingAvatar person={p} kind="like" size={64} isRound={true}/>
-                    <View style={styles.redDot} />
+          )}
+        </View>
+
+        <View style={styles.body}>
+          {/* ===== JE RECRUTE : à traiter (bandeau) ===== */}
+          {candidates.length > 0 && (
+            <View style={styles.block}>
+              <View style={styles.headRow}>
+                <Text style={styles.title}>Likes reçus</Text>
+                <Badge n={candidates.length} />
+              </View>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
+                <Pressable
+                  style={styles.stItem}
+                  onPress={openValidate}
+                  accessibilityLabel={`Traiter les ${candidates.length} likes`}
+                >
+                  <View style={styles.likesTile}>
+                    <Text style={styles.likesCount}>{candidates.length}</Text>
                   </View>
-                  <Text style={styles.stName} numberOfLines={1}>{firstName(p.name)}</Text>
+                  <Text style={styles.stName}>Likes</Text>
                 </Pressable>
-              ))}
-            </ScrollView>
-          </View>
-        )}
-
-        {/* ===== JE RECRUTE : proposition envoyée ===== */}
-        {rProposed.length > 0 && (
-          <View style={styles.block}>
-            <Text style={styles.title}>Proposition envoyée</Text>
-            {rProposed.map((m) => {
-              const h = hoursLeft(m);
-              return (
-                <View key={m.id} style={styles.proposalCard}>
-                  <RingAvatar person={m} kind="match" size={56} />
-                  <View style={styles.flex}>
-                    <Text style={styles.nameSmall}>{m.name}</Text>
-                    <Text style={styles.waiting}>
-                      {h === null ? 'En attente · expire sous 48 h' : `En attente · expire dans ${h} h`}
-                    </Text>
-                  </View>
-                  <Pressable style={styles.btnSmall} onPress={() => todo('annuler', m.id)}>
-                    <Text style={styles.btnSmallText}>Annuler</Text>
+                {candidates.map((p) => (
+                  <Pressable key={p.id} style={styles.stItem} onPress={() => openProfile(p.id)}>
+                    <View>
+                      <RingAvatar person={p} kind="like" size={64} isRound={true}/>
+                      <View style={styles.redDot} />
+                    </View>
+                    <Text style={styles.stName} numberOfLines={1}>{firstName(p.name)}</Text>
                   </Pressable>
-                </View>
-              );
-            })}
-          </View>
-        )}
-
-        {/* ===== JE RECRUTE : messages (un tap sur la ligne = chat) ===== */}
-        {rActive.length > 0 && (
-          <View style={styles.block}>
-            <View style={{ ...styles.headRow, marginTop: candidates.length ? 12 : 0 }}>
-              <Text style={styles.title}>Messages</Text>
-              <Badge n={rActive.length} />
+                ))}
+              </ScrollView>
             </View>
-            <View style={styles.msgList}>
-              {rActive.map((m, i) => {
-                const onHold = step(m) === 'on_hold';
-                const blocked = onHold || rProposed.length > 0;
-                const preview = onHold
-                  ? 'Cet athlète a une proposition en cours'
-                  : (m as { lastMessage?: string }).lastMessage ?? 'Match en cours';
+          )}
 
+          {/* ===== JE RECRUTE : proposition envoyée ===== */}
+          {rProposed.length > 0 && (
+            <View style={styles.block}>
+              <Text style={styles.title}>Proposition envoyée</Text>
+              {rProposed.map((m) => {
+                const h = hoursLeft(m);
                 return (
-                  <Pressable key={m.id} style={[styles.msgRow, i === 0 && { borderTopWidth: 0 }]} onPress={() => openChat(m.id_conversation)}>
+                  <View key={m.id} style={styles.proposalCard}>
                     <RingAvatar person={m} kind="match" size={56} />
                     <View style={styles.flex}>
                       <Text style={styles.nameSmall}>{m.name}</Text>
-                      <Text style={styles.preview} numberOfLines={1}>{preview}</Text>
+                      <Text style={styles.waiting}>
+                        {h === null ? 'En attente · expire sous 48 h' : `En attente · expire dans ${h} h`}
+                      </Text>
                     </View>
-                    <Pressable
-                      style={[styles.btnInt, blocked && styles.btnIntOff]}
-                      disabled={blocked}
-                      onPress={() => todo('proposer', m.id)}
-                    >
-                      <Text style={[styles.btnIntText, blocked && styles.btnIntTextOff]}>Intégrer</Text>
+                    <Pressable style={styles.btnSmall} onPress={() => todo('annuler', m.id)}>
+                      <Text style={styles.btnSmallText}>Annuler</Text>
                     </Pressable>
-                  </Pressable>
+                  </View>
                 );
               })}
             </View>
-            {rProposed.length > 0 && (
-              <Text style={styles.note}>Une seule proposition à la fois pour cette place.</Text>
-            )}
-          </View>
-        )}
+          )}
 
-        {rConfirmed.length > 0 && (
-          <View style={styles.block}>
-            <View style={styles.head}>
-              <Text style={styles.title}>Intégrés</Text>
-            </View>
-            {rConfirmed.map((m) => (
-              <View key={m.id} style={[styles.card, styles.row]}>
-                <RingAvatar person={m} kind="match" size={52} />
-                <View style={styles.flex}>
-                  <Text style={styles.nameSmall}>{m.name}</Text>
-                  <Text style={styles.sub}>Dans la team</Text>
-                </View>
+          {/* ===== JE RECRUTE : messages (un tap sur la ligne = chat) ===== */}
+          {rActive.length > 0 && (
+            <View style={styles.block}>
+              <View style={{ ...styles.headRow, marginTop: candidates.length ? 12 : 0 }}>
+                <Text style={styles.title}>Messages</Text>
+                <Badge n={rActive.length} />
               </View>
-            ))}
-          </View>
-        )}
+              <View style={styles.msgList}>
+                {rActive.map((m, i) => {
+                  const onHold = step(m) === 'on_hold';
+                  const blocked = onHold || freeSlots <= 0;
+                  const preview = onHold
+                    ? 'Cet athlète a une proposition en cours'
+                    : (m as { lastMessage?: string }).lastMessage ?? 'Match en cours';
 
-        {/* ===== JE CHERCHE : propositions, matchs, likes ===== */}
-        {jProposed.length > 0 && (
-          <View style={styles.block}>
-            <View style={styles.head}>
-              <Text style={styles.title}>Propositions</Text>
-              <Text style={styles.hint}>à toi de répondre</Text>
+                  return (
+                    <Pressable key={m.id} style={[styles.msgRow, i === 0 && { borderTopWidth: 0 }]} onPress={() => openChat(m.id_conversation)}>
+                      <RingAvatar person={m} kind="match" size={56} />
+                      <View style={styles.flex}>
+                        <Text style={styles.nameSmall}>{m.name}</Text>
+                        <Text style={styles.preview} numberOfLines={1}>{preview}</Text>
+                      </View>
+                      {!blocked && 
+                        <Pressable
+                          style={[styles.btnInt, blocked && styles.btnIntOff]}
+                          disabled={blocked}
+                          onPress={() =>
+                            openPropose({ matchId: m.id, name: firstName(m.name), otherMatches: otherMatchesOf(m) })
+                          }
+                        >
+                          <Text style={styles.btnIntText}>Intégrer</Text>
+                        </Pressable>
+                      }
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {freeSlots === 0 && (
+                <Text style={styles.note}>
+                  Des propositions sont déjà en attente pour toutes les places disponibles de cette équipe.
+                </Text>
+              )}
             </View>
-            {jProposed.map((m) => (
-              <View key={m.id} style={styles.card}>
-                <View style={styles.row}>
-                  <RingAvatar person={{ name: m.name }} kind="match" size={52} />
+          )}
+
+          {rConfirmed.length > 0 && (
+            <View style={styles.block}>
+              <View style={styles.head}>
+                <Text style={styles.title}>Intégrés</Text>
+              </View>
+              {rConfirmed.map((m) => (
+                <View key={m.id} style={[styles.card, styles.row]}>
+                  <RingAvatar person={m} kind="match" size={52} />
                   <View style={styles.flex}>
                     <Text style={styles.nameSmall}>{m.name}</Text>
-                    <Text style={styles.sub}>Te propose une place · expire sous 48 h</Text>
+                    <Text style={styles.sub}>Dans la team</Text>
                   </View>
                 </View>
-                <View style={styles.row}>
-                  <Pressable style={[styles.btn, styles.btnOutline, styles.flex]} onPress={() => todo('refuser', m.id)}>
-                    <Text style={[styles.btnText, { color: Colors.ink }]}>Refuser</Text>
-                  </Pressable>
-                  <Pressable style={[styles.btn, styles.btnGreen, styles.flex]} onPress={() => todo('accepter', m.id)}>
-                    <Text style={styles.btnText}>Accepter</Text>
+              ))}
+            </View>
+          )}
+
+          {/* ===== JE CHERCHE : propositions, matchs, likes ===== */}
+          {jProposed.length > 0 && (
+            <View style={styles.block}>
+              <View style={styles.head}>
+                <Text style={styles.title}>Propositions</Text>
+                <Text style={styles.hint}>à toi de répondre</Text>
+              </View>
+              {jProposed.map((m) => (
+                <View key={m.id} style={styles.card}>
+                  <View style={styles.row}>
+                    <RingAvatar person={{ name: m.name }} kind="match" size={52} />
+                    <View style={styles.flex}>
+                      <Text style={styles.nameSmall}>{m.name}</Text>
+                      <Text style={styles.sub}>Te propose une place · expire sous 48 h</Text>
+                    </View>
+                  </View>
+                  <View style={styles.row}>
+                    <Pressable style={[styles.btn, styles.btnOutline, styles.flex]} onPress={() => todo('refuser', m.id)}>
+                      <Text style={[styles.btnText, { color: Colors.ink }]}>Refuser</Text>
+                    </Pressable>
+                    <Pressable style={[styles.btn, styles.btnGreen, styles.flex]} onPress={() => todo('accepter', m.id)}>
+                      <Text style={styles.btnText}>Accepter</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {jOthers.length > 0 && (
+            <View style={styles.block}>
+              <View style={styles.head}>
+                <Text style={styles.title}>Matchs</Text>
+              </View>
+              {jOthers.map((m) => (
+                <View key={m.id} style={styles.card}>
+                  <View style={styles.row}>
+                    <RingAvatar person={{ name: m.name }} kind="match" size={52} />
+                    <View style={styles.flex}>
+                      <Text style={styles.nameSmall}>{m.name}</Text>
+                      <Text style={styles.sub}>
+                        {step(m) === 'on_hold' ? 'En pause · une autre proposition est en cours' : 'Match en cours'}
+                      </Text>
+                    </View>
+                  </View>
+                  <Pressable style={[styles.btn, styles.btnOutline]} onPress={() => openChat(m.id_conversation)}>
+                    <Text style={[styles.btnText, { color: Colors.ink }]}>Chat</Text>
                   </Pressable>
                 </View>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {jOthers.length > 0 && (
-          <View style={styles.block}>
-            <View style={styles.head}>
-              <Text style={styles.title}>Matchs</Text>
+              ))}
             </View>
-            {jOthers.map((m) => (
-              <View key={m.id} style={styles.card}>
-                <View style={styles.row}>
-                  <RingAvatar person={{ name: m.name }} kind="match" size={52} />
+          )}
+
+          {(join?.likers.length ?? 0) > 0 && (
+            <View style={styles.block}>
+              <View style={styles.head}>
+                <Text style={styles.title}>Teams qui t’ont liké</Text>
+                <Text style={styles.hint}>à traiter dans le swipe</Text>
+              </View>
+              {join!.likers.map((t) => (
+                <View key={t.id} style={[styles.card, styles.row]}>
+                  <RingAvatar person={{ name: t.name }} kind="like" size={52} />
                   <View style={styles.flex}>
-                    <Text style={styles.nameSmall}>{m.name}</Text>
-                    <Text style={styles.sub}>
-                      {step(m) === 'on_hold' ? 'En pause · une autre proposition est en cours' : 'Match en cours'}
-                    </Text>
+                    <Text style={styles.nameSmall}>{t.name}</Text>
+                    <Text style={styles.sub}>T’a liké</Text>
                   </View>
                 </View>
-                <Pressable style={[styles.btn, styles.btnOutline]} onPress={() => openChat(m.id_conversation)}>
-                  <Text style={[styles.btnText, { color: Colors.ink }]}>Chat</Text>
-                </Pressable>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {(join?.likers.length ?? 0) > 0 && (
-          <View style={styles.block}>
-            <View style={styles.head}>
-              <Text style={styles.title}>Teams qui t’ont liké</Text>
-              <Text style={styles.hint}>à traiter dans le swipe</Text>
+              ))}
             </View>
-            {join!.likers.map((t) => (
-              <View key={t.id} style={[styles.card, styles.row]}>
-                <RingAvatar person={{ name: t.name }} kind="like" size={52} />
-                <View style={styles.flex}>
-                  <Text style={styles.nameSmall}>{t.name}</Text>
-                  <Text style={styles.sub}>T’a liké</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        )}
+          )}
 
-        {candidates.length + rMatches.length + (join?.likers.length ?? 0) + jMatches.length === 0 && (
-          <Text style={styles.empty}>Rien à traiter pour l’instant.</Text>
-        )}
-      </View>
-    </ScrollView>
+          {candidates.length + rMatches.length + (join?.likers.length ?? 0) + jMatches.length === 0 && (
+            <Text style={styles.empty}>Rien à traiter pour l’instant.</Text>
+          )}
+        </View>
+      </ScrollView>
+      <ProposePlaceModal {...modalProps} />
+    </>
   );
 }
 
@@ -417,7 +436,6 @@ const styles = StyleSheet.create({
   },
   btnIntOff: { backgroundColor: '#EDEDF0' },
   btnIntText: { fontSize: 14, fontWeight: '700', color: Colors.white },
-  btnIntTextOff: { color: '#8A8A90' },
   note: { fontSize: 12, color: Colors.muted },
 
   // cartes (côté « je cherche » et « intégrés »)

@@ -2,7 +2,12 @@ const pool = require('../../db/db_config');
 
 async function getMatchesByTeams(teamIds) {
   const { rows } = await pool().query(`
-    SELECT m.id_match, m.id_team, m.id_user, m.status, c.id_conversation
+    SELECT m.id_match, m.id_team, m.id_user, m.status, c.id_conversation,
+    m.proposed_at,
+    (SELECT count(*)::int FROM wodmatch.matches o
+      WHERE o.id_user = m.id_user AND o.id_competition = m.id_competition
+        AND o.id_match <> m.id_match AND o.status IN ('matched', 'on_hold')
+    ) AS other_matches
     FROM wodmatch.matches m
     LEFT JOIN wodmatch.conversations c ON c.id_team = m.id_team AND c.id_user = m.id_user
     WHERE m.id_team = ANY($1::int[])
@@ -21,4 +26,70 @@ async function getMatchesByUser(id_user, compIds) {
   return rows;
 }
 
-module.exports = { getMatchesByTeams, getMatchesByUser };
+async function getProposableMatch({ id_match, id_user }, db) {
+  const { rows } = await db.query(`
+    SELECT m.id_match, m.id_team, m.id_user, m.id_competition
+    FROM wodmatch.matches m
+    JOIN wodmatch.teams t ON t.id_team = m.id_team
+    WHERE m.id_match = $1 AND t.created_by = $2 AND t.status = 'open' AND m.status = 'matched'
+    FOR UPDATE OF m`, [id_match, id_user]);
+  return rows[0] ?? null;
+}
+
+async function findFreeSlot({ id_team, gender }, db) {
+  const { rows } = await db.query(`
+    SELECT s.id_slot FROM wodmatch.team_slots s
+    WHERE s.id_team = $1 AND s.filled_by IS NULL
+      AND (s.gender IS NULL OR s.gender = $2)
+      AND NOT EXISTS (SELECT 1 FROM wodmatch.matches m WHERE m.id_slot = s.id_slot AND m.status = 'proposed')
+    ORDER BY s.gender NULLS LAST, s.id_slot
+    LIMIT 1`, [id_team, gender]);
+  return rows[0] ?? null;
+}
+
+async function countFreeSlot({ id_team }, db = pool()) {
+  const { rows } = await db.query(`
+    SELECT count(*) FROM wodmatch.team_slots s
+    WHERE s.id_team = $1 AND s.filled_by IS NULL
+      AND NOT EXISTS (SELECT 1 FROM wodmatch.matches m WHERE m.id_slot = s.id_slot AND m.status = 'proposed');`, [id_team]);
+  return rows[0] ?? null;
+}
+
+async function setMatchProposed({ id_match, id_slot }, db) {
+  await db.query(`
+    UPDATE wodmatch.matches
+    SET status = 'proposed', proposed_at = now(), id_slot = $2
+    WHERE id_match = $1`, [id_match, id_slot]);
+}
+
+async function holdOtherMatches({ id_match, id_user, id_competition }, db) {
+  await db.query(`
+    UPDATE wodmatch.matches SET status = 'on_hold'
+    WHERE id_user = $2 AND id_competition = $3 AND id_match <> $1 AND status = 'matched'
+  `, [id_match, id_user, id_competition]);
+}
+
+async function getDeclinableMatch({ id_match, id_user }, db) {
+  const { rows } = await db.query(`
+    SELECT m.id_match, m.id_team, m.id_user, m.id_competition, t.created_by
+    FROM wodmatch.matches m
+    JOIN wodmatch.teams t ON t.id_team = m.id_team
+    WHERE m.id_match = $1 AND m.id_user = $2 AND m.status = 'proposed'
+    FOR UPDATE OF m`, [id_match, id_user]);
+  return rows[0] ?? null;
+}
+
+async function setProposalEnded({ id_match, status }, db) {
+  await db.query(`UPDATE wodmatch.matches SET status = $2 WHERE id_match = $1`, [id_match, status]);
+}
+
+async function releaseHeldMatches({ id_user, id_competition }, db) {
+  await db.query(`
+    UPDATE wodmatch.matches SET status = 'matched'
+    WHERE id_user = $1 AND id_competition = $2 AND status = 'on_hold'`, [id_user, id_competition]);
+}
+
+module.exports = { 
+  getMatchesByTeams, getMatchesByUser, getProposableMatch, findFreeSlot, countFreeSlot, setMatchProposed, holdOtherMatches,
+  getDeclinableMatch, setProposalEnded, releaseHeldMatches
+};

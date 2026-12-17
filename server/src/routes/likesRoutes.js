@@ -4,8 +4,12 @@ const likesController = require('../controllers/likes.controller');
 const verifyJWT = require('../../middleware/verifyJWT');
 const validateProtectedRoutes = require('../../middleware/validateProtectedRoutes');
 
-router.use(validateProtectedRoutes(['/get-likes-hub']));
+router.use(validateProtectedRoutes([
+  '/get-likes-hub', '/propose-place'
+]));
 router.use(verifyJWT);
 router.get('/get-likes-hub', likesController.getHub);
+router.post('/propose-place', likesController.proposePlace);
+router.post('/decline-proposal', likesController.declinePlace);
 
 module.exports = router;

@@ -50,7 +50,7 @@ async function getConversations(id_user) {
 
 async function getMessages({ id_conversation, before }) {
   const { rows } = await pool().query(`
-    SELECT id_message::int AS id_message, id_sender, client_id, content, created_at
+    SELECT id_message::int AS id_message, id_sender, client_id, content, created_at, edited_at
     FROM wodmatch.messages
     WHERE id_conversation = $1 AND ($2::bigint IS NULL OR id_message < $2)
     ORDER BY id_message DESC
@@ -97,6 +97,24 @@ async function getMessagePushTargets({ id_conversation, id_users }) {
   return rows;
 }
 
+async function updateOneMessage({ content, id_conversation, id_message, id_sender }) {
+  const { rows } = await pool().query(`
+    UPDATE wodmatch.messages SET content = $1, edited_at = now()
+    WHERE id_conversation = $2 AND id_message = $3 AND id_sender = $4
+    RETURNING id_message::int AS id_message, id_conversation, id_sender, client_id, content, created_at, edited_at`,
+    [content, id_conversation, id_message, id_sender]);
+  return rows[0] ?? null;
+}
+
+async function deleteOneMessage({ id_conversation, id_message, id_sender }) {
+  const { rows } = await pool().query(`
+    DELETE FROM wodmatch.messages
+    WHERE id_conversation = $1 AND id_message = $2 AND id_sender = $3
+    RETURNING id_message::int AS id_message, id_conversation;`,
+    [id_conversation, id_message, id_sender]);
+  return rows[0] ?? null;
+}
+
 // Base WODZONE
 async function getFirstNames(ids) {
   if (!ids.length) return new Map();
@@ -108,4 +126,5 @@ async function getFirstNames(ids) {
 module.exports = {
   createConversation, canAccess, getParticipantIds, getConversations, getMessages,
   insertMessage, getMessageByClientId, upsertRead, getMessagePushTargets, getFirstNames,
+  updateOneMessage, deleteOneMessage
 };

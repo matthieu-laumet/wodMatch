@@ -14,8 +14,8 @@ async function getZoneUsersByIds(ids) {
 async function getZoneCompetitionsByIds(ids) {
   const { rows } = await zone().query(`
     SELECT id_competition, name, compet_ville AS city,
-           to_char("begin", 'YYYY-MM-DD HH24:MI:SS') AS begin,
-           to_char("end", 'YYYY-MM-DD HH24:MI:SS') AS "end"
+      to_char("begin", 'YYYY-MM-DD HH24:MI:SS') AS begin,
+      to_char("end", 'YYYY-MM-DD HH24:MI:SS') AS "end"
     FROM wodzone.competitions
     WHERE id_competition = ANY($1::int[])`, [ids]);
   return rows;

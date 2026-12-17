@@ -86,11 +86,13 @@ export interface Liker {
 /** matches.status -> étape du pipeline */
 export interface MatchSummary {
   id: number; // id_match
-  id_conversation: number | null; // ← ajout
+  id_conversation: number | null;
   name: string;
   step: PipelineStep;
-  nextLabel?: string; // ex. 'WOD test sam. 14'
-  id_user?: number; // id de l'athlète
+  nextLabel?: string;
+  id_user?: number;
+  proposedAt?: string | null; // côté « je recrute » uniquement
+  otherMatches?: number;      // côté « je recrute » uniquement
 }
 
 export interface Slot {
@@ -104,7 +106,14 @@ export interface Slot {
 /** Onglet « Je recrute » : une team que j'ai créée (teams.created_by) */
 export interface RecruitItem {
   competition: CompetitionSummary;
-  team: { id: number; name: string; division: string; slots: Slot[] };
+  team: {
+    id: number;
+    name: string;
+    division: string;
+    id_competition: number;
+    slots: Slot[];
+    freeSlots: number;
+  }
   likers: Liker[]; // swipes vers id_team_to = team.id
   matches: MatchSummary[]; // matches.id_team = team.id
 }
@@ -116,7 +125,6 @@ export interface JoinItem {
   searchActive: boolean; // user_searches.is_active
   likers: TeamLiker[]; // teams qui m'ont liké (id_user_to = moi)
   matches: MatchSummary[]; // matches.id_user = moi
-  
 }
 
 export type ApiPerson = {
@@ -127,8 +135,10 @@ export type ApiPerson = {
 
 export type RecruitMatch = ApiPerson & {
   matchId: number;
-  id_conversation: number | null; // ← ajout
+  id_conversation: number | null;
   step: RecruitItem['matches'][number]['step'];
+  proposedAt: string | null;
+  otherMatches: number;
 };
 
 export type AthleteExtras = {

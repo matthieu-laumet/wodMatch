@@ -194,6 +194,8 @@ export function useLikesHub() {
           step: m.step,
           id_conversation: m.id_conversation,
           id_user: Number(m.id), // "2" -> 2
+          proposedAt: m.proposedAt,
+          otherMatches: m.otherMatches,
         })),
       })),
     }),
@@ -225,5 +227,25 @@ export function useRespondToLike() {
       qc.invalidateQueries({ queryKey: ['likesHub'] });
       qc.invalidateQueries({ queryKey: ['conversations'] });
     },
+  });
+}
+
+export function useProposePlace() {
+  const api = useWodmatchApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id_match: number) =>
+      api('/likes/propose-place', { method: 'POST', body: JSON.stringify({ id_match }) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['likesHub'] }),
+  });
+}
+
+export function useDeclineProposal() {
+  const api = useWodmatchApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id_match: number) =>
+      api('/likes/decline-proposal', { method: 'POST', body: JSON.stringify({ id_match }) }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['likesHub'] }),
   });
 }

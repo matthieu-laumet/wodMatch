@@ -1,7 +1,10 @@
 const {
   canAccess, getConversations, getMessages, getFirstNames,
   getParticipantIds, insertMessage, getMessageByClientId, upsertRead,
+  updateOneMessage,
+  deleteOneMessage,
 } = require('../models/conversations.model');
+const { getZoneCompetitionsByIds } = require('../models/wodzone.model');
 const { getIO } = require('../socket');
 const { notifyMessage } = require('./push.service');
 
@@ -14,11 +17,19 @@ async function assertAccess(id_conversation, id_user) {
 async function listConversationsService(id_user) {
   const rows = await getConversations(id_user);
   const ids = [...new Set(rows.flatMap(r => [r.id_athlete, r.last_sender]).filter(Boolean))];
-  const names = await getFirstNames(ids);
+  const compIds = [...new Set(rows.map(r => r.id_competition).filter(Boolean))];
+
+  const [names, comps] = await Promise.all([
+    getFirstNames(ids),
+    getZoneCompetitionsByIds(compIds),
+  ]);
+  const compName = new Map(comps.map(c => [c.id_competition, c.name]));
+
   return rows.map(r => ({
     ...r,
     athlete_first_name: names.get(r.id_athlete) ?? null,
     last_sender_first_name: names.get(r.last_sender) ?? null,
+    competition_name: compName.get(r.id_competition) ?? null,
   }));
 }
 
@@ -64,4 +75,37 @@ async function markReadService({ id_conversation, id_user, last_read_id }) {
   await upsertRead({ id_conversation, id_user, last_read_id });
 }
 
-module.exports = { listConversationsService, listMessagesService, sendMessageService, markReadService };
+async function updateMessageService({ id_conversation, id_user, id_message, content }) {
+  await assertAccess(id_conversation, id_user);
+  const message = await updateOneMessage({ id_conversation, id_message, id_sender: id_user, content });
+  if (!message) throw Object.assign(new Error('Message introuvable'), { status: 404 });
+
+  // Pas de push : on prévient seulement les clients connectés
+  getParticipantIds(id_conversation)
+    .then(participants => {
+      getIO().to(participants.map(id => `user:${id}`)).emit('message:updated', message);
+    })
+    .catch(e => console.log('[updateBroadcast]', e.message));
+
+  return message;
+}
+
+async function deleteMessageService({ id_conversation, id_user, id_message }) {
+  await assertAccess(id_conversation, id_user);
+  const message = await deleteOneMessage({ id_conversation, id_message, id_sender: id_user });
+  if (!message) throw Object.assign(new Error('Message introuvable'), { status: 404 });
+
+  // Pas de push : on prévient seulement les clients connectés
+  getParticipantIds(id_conversation)
+    .then(participants => {
+      getIO().to(participants.map(id => `user:${id}`)).emit('message:deleted', message);
+    })
+    .catch(e => console.log('[deletedBroadcast]', e.message));
+
+  return message;
+}
+
+module.exports = { 
+  listConversationsService, listMessagesService, sendMessageService, markReadService, updateMessageService, 
+  deleteMessageService
+};

@@ -66,4 +66,30 @@ async function notifyMessage({ message, id_users, sender_first_name }) {
   })));
 }
 
-module.exports = { sendPush, notifyCaptainOfLike, notifyMatch, notifyMessage };
+async function notifyProposal({ id_team, id_user }) {
+  const { rows } = await getMatchPushData({ id_team, id_user, toAthlete: true, toCaptain: false });
+  if (!rows.length) return;
+
+  await sendPush(rows.map(r => ({
+    to: r.token,
+    sound: 'default',
+    title: 'Une place pour toi 🔥',
+    body: `${r.team_name} te propose une place. Tu as 48 h pour répondre.`,
+    data: { type: 'proposal', id_team, id_competition: r.id_competition },
+  })));
+}
+
+async function notifyProposalDeclined({ id_team, id_user }) {
+  const { rows, athlete_first_name } = await getMatchPushData({ id_team, id_user, toAthlete: false, toCaptain: true });
+  if (!rows.length) return;
+
+  await sendPush(rows.map(r => ({
+    to: r.token,
+    sound: 'default',
+    title: 'Proposition refusée',
+    body: `${athlete_first_name ?? 'L’athlète'} a refusé la place. Elle est de nouveau libre.`,
+    data: { type: 'proposal_declined', id_team, id_competition: r.id_competition },
+  })));
+}
+
+module.exports = { sendPush, notifyCaptainOfLike, notifyMatch, notifyMessage, notifyProposal, notifyProposalDeclined  };

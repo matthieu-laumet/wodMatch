@@ -3,7 +3,7 @@ const {
   getSearchCompetitionIds, getSearchDivisions,
   getPendingLikesOnTeams, getPendingLikesFromTeams,
 } = require('../models/swipes.model');
-const { getMatchesByTeams, getMatchesByUser } = require('../models/matches.model');
+const { getMatchesByTeams, getMatchesByUser, countFreeSlot } = require('../models/matches.model');
 const { getZoneUsersByIds, getZoneCompetitionsByIds, getZoneDivisionsByIds } = require('../models/wodzone.model');
 const { getAvatarFilenamesByIds, getWMProfilesByIds, getCompetitionCountsByIds } = require('../models/users.model');
 
@@ -37,6 +37,15 @@ async function getLikesHubService({ id_user }) {
   ]);
   const teamIds = teams.map(t => t.id_team);
 
+  const freeSlotsByTeam = new Map(
+    await Promise.all(
+      teams.map(async t => {
+        const result = await countFreeSlot({ id_team: t.id_team });
+        return [t.id_team, Number(result?.count ?? 0)];
+      })
+    )
+  );
+
   // 2. Likes et matchs, des deux côtés
   const [recruitLikes, recruitMatches, joinLikes, joinMatches, searchDivisions] = await Promise.all([
     getPendingLikesOnTeams(teamIds),
@@ -58,7 +67,7 @@ async function getLikesHubService({ id_user }) {
     getZoneDivisionsByIds(divIds),
     getAvatarFilenamesByIds(userIds),
     getWMProfilesByIds(userIds),
-    getCompetitionCountsByIds(userIds),
+    getCompetitionCountsByIds(userIds)
   ]);
 
   // 4. Dictionnaires de lookup
@@ -98,12 +107,14 @@ async function getLikesHubService({ id_user }) {
       competition: compOf.get(t.id_competition),
       team: {
         id: t.id_team,
+        id_competition: t.id_competition,
         name: t.name,
         division: divName.get(t.id_division) ?? '',
         slots: slotsWithOwner(t).map(s => ({
           ...s,
           member: s.filledBy ? person(s.filledBy) : null,
         })),
+        freeSlots: freeSlotsByTeam.get(t.id_team) ?? 0,
       },
       likers: (likesByTeam.get(t.id_team) ?? []).map(l => person(l.id_user)),
       matches: (matchesByTeam.get(t.id_team) ?? []).map(m => ({
@@ -111,6 +122,8 @@ async function getLikesHubService({ id_user }) {
         matchId: m.id_match,
         step: m.status,
         id_conversation: m.id_conversation,
+        proposedAt: m.proposed_at,
+        otherMatches: m.other_matches,
       })),
     }));
 

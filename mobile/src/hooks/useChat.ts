@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { io, Socket } from 'socket.io-client';
 import * as Crypto from 'expo-crypto';
 import { useAuth } from '../context/AuthContext';
@@ -17,6 +17,7 @@ export type Message = {
   client_id: string;
   content: string;
   created_at: string;
+  edited_at?: string | null;
   sender_first_name: string | null;
 };
 
@@ -31,6 +32,7 @@ export type Conversation = {
   last_sender_first_name: string | null;
   last_message_at: string | null;
   unread: number;
+  competition_name: string | null;
 };
 
 // À monter UNE fois, dans le layout (app)
@@ -52,6 +54,8 @@ export function useChatSocket() {
       refresh(); // messages manqués
     });
     s.on('message:new', m => refresh(m.id_conversation));
+    s.on('message:updated', m => refresh(m.id_conversation));
+    s.on('message:deleted', m => refresh(m.id_conversation));
     // Un refus du serveur (jeton expiré) ne relance pas la connexion tout seul
     s.on('connect_error', () => {
       if (!s.active) retry = setTimeout(() => s.connect(), 5000);
@@ -74,7 +78,10 @@ export function useChatSocket() {
 
 export function useConversations() {
   const api = useWodmatchApi();
-  return useQuery<Conversation[]>({ queryKey: ['conversations'], queryFn: () => api('/conversations') });
+  return useQuery<Conversation[]>({
+    queryKey: ['conversations'],
+    queryFn: () => api('/conversations/get-conversations'),
+  });
 }
 
 export function useConversation(id: number) {
@@ -118,4 +125,73 @@ export function useConversation(id: number) {
   const sendText = (content: string) => send.mutate({ client_id: Crypto.randomUUID(), content });
 
   return { ...history, messages, send, sendText };
+}
+
+
+export function useUpdateMessage(id_conversation: number) {
+  const api = useWodmatchApi();
+  const qc = useQueryClient();
+  const key = ['messages', id_conversation];
+
+  return useMutation({
+    mutationFn: (v: { id_message: number; content: string }) =>
+      api(`/conversations/${id_conversation}/content-message`, {
+        method: 'PUT',
+        body: JSON.stringify(v),
+      }),
+    onMutate: async ({ id_message, content }) => {
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<InfiniteData<Message[]>>(key);
+      qc.setQueryData<InfiniteData<Message[]>>(key, old =>
+        old && {
+          ...old,
+          pages: old.pages.map(page =>
+            page.map(m =>
+              m.id_message === id_message
+                ? { ...m, content, edited_at: new Date().toISOString() }
+                : m,
+            ),
+          ),
+        },
+      );
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.prev) qc.setQueryData(key, ctx.prev);
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: key });
+      qc.invalidateQueries({ queryKey: ['conversations'] }); // last_message peut être celui modifié
+    },
+  });
+}
+
+
+export function useDeleteMessage(id_conversation: number) {
+  const api = useWodmatchApi();
+  const qc = useQueryClient();
+  const key = ['messages', id_conversation];
+
+  return useMutation({
+    mutationFn: (id_message: number) =>
+      api(`/conversations/${id_conversation}/messages/${id_message}`, { method: 'DELETE' }),
+    onMutate: async id_message => {
+      await qc.cancelQueries({ queryKey: key });
+      const prev = qc.getQueryData<InfiniteData<Message[]>>(key);
+      qc.setQueryData<InfiniteData<Message[]>>(key, old =>
+        old && {
+          ...old,
+          pages: old.pages.map(page => page.filter(m => m.id_message !== id_message)),
+        },
+      );
+      return { prev };
+    },
+    onError: (_e, _id, ctx) => {
+      if (ctx?.prev) qc.setQueryData(key, ctx.prev);
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: key });
+      qc.invalidateQueries({ queryKey: ['conversations'] }); // le dernier message peut avoir changé
+    },
+  });
 }

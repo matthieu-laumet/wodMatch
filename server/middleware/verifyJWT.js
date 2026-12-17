@@ -64,7 +64,6 @@ const verifyJWT = async (req, res, next) => {
         }
         return res.status(403).json({ message: 'Forbidden' });
       }
-      
       req.user = decoded.UserInfo.email;
       req.id_user = decoded.UserInfo.id_user;
       next();
