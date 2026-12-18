@@ -92,4 +92,20 @@ async function notifyProposalDeclined({ id_team, id_user }) {
   })));
 }
 
-module.exports = { sendPush, notifyCaptainOfLike, notifyMatch, notifyMessage, notifyProposal, notifyProposalDeclined  };
+async function notifyProposalCancelled({ id_team, id_user }) {
+  const { rows } = await getMatchPushData({ id_team, id_user, toAthlete: true, toCaptain: false });
+  if (!rows.length) return;
+
+  await sendPush(rows.map(r => ({
+    to: r.token,
+    sound: 'default',
+    title: 'Proposition retirée',
+    body: `${r.team_name} a retiré sa proposition.`,
+    data: { type: 'proposal_cancelled', id_team, id_competition: r.id_competition },
+  })));
+}
+
+module.exports = { 
+  sendPush, notifyCaptainOfLike, notifyMatch, notifyMessage, notifyProposal, notifyProposalDeclined,
+  notifyProposalCancelled
+};

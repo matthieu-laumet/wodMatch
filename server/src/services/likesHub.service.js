@@ -121,9 +121,11 @@ async function getLikesHubService({ id_user }) {
         ...person(m.id_user),
         matchId: m.id_match,
         step: m.status,
+        idSlot: m.id_slot ?? null,
         id_conversation: m.id_conversation,
         proposedAt: m.proposed_at,
         otherMatches: m.other_matches,
+        lastMessage: m.last_message ?? null,
       })),
     }));
 

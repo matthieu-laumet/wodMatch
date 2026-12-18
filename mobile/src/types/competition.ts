@@ -93,6 +93,8 @@ export interface MatchSummary {
   id_user?: number;
   proposedAt?: string | null; // côté « je recrute » uniquement
   otherMatches?: number;      // côté « je recrute » uniquement
+  lastMessage?: string | null;  
+  idSlot?: number | null;
 }
 
 export interface Slot {
@@ -101,6 +103,7 @@ export interface Slot {
   filledBy: number | null; // filled_by (null = place libre)
   isOwner?: boolean;
   member: Liker | null;
+  id?: number;
 }
 
 /** Onglet « Je recrute » : une team que j'ai créée (teams.created_by) */
@@ -136,9 +139,11 @@ export type ApiPerson = {
 export type RecruitMatch = ApiPerson & {
   matchId: number;
   id_conversation: number | null;
-  step: RecruitItem['matches'][number]['step'];
+  step: PipelineStep;
   proposedAt: string | null;
   otherMatches: number;
+  lastMessage?: string | null;
+  idSlot?: number | null;
 };
 
 export type AthleteExtras = {

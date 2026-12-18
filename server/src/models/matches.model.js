@@ -2,14 +2,19 @@ const pool = require('../../db/db_config');
 
 async function getMatchesByTeams(teamIds) {
   const { rows } = await pool().query(`
-    SELECT m.id_match, m.id_team, m.id_user, m.status, c.id_conversation,
-    m.proposed_at,
+    SELECT m.id_match, m.id_team, m.id_user, m.id_slot, m.status, c.id_conversation,
+    m.proposed_at, m.closed_reason, lm.content AS last_message,
     (SELECT count(*)::int FROM wodmatch.matches o
       WHERE o.id_user = m.id_user AND o.id_competition = m.id_competition
         AND o.id_match <> m.id_match AND o.status IN ('matched', 'on_hold')
     ) AS other_matches
     FROM wodmatch.matches m
     LEFT JOIN wodmatch.conversations c ON c.id_team = m.id_team AND c.id_user = m.id_user
+    LEFT JOIN LATERAL (
+      SELECT msg.content FROM wodmatch.messages msg
+      WHERE msg.id_conversation = c.id_conversation
+      ORDER BY msg.created_at DESC LIMIT 1
+    ) lm ON true
     WHERE m.id_team = ANY($1::int[])
     ORDER BY m.created_at DESC`, [teamIds]);
   return rows;
@@ -28,7 +33,7 @@ async function getMatchesByUser(id_user, compIds) {
 
 async function getProposableMatch({ id_match, id_user }, db) {
   const { rows } = await db.query(`
-    SELECT m.id_match, m.id_team, m.id_user, m.id_competition
+    SELECT m.id_match, m.id_team, m.id_user, m.id_slot, m.id_competition
     FROM wodmatch.matches m
     JOIN wodmatch.teams t ON t.id_team = m.id_team
     WHERE m.id_match = $1 AND t.created_by = $2 AND t.status = 'open' AND m.status = 'matched'
@@ -71,7 +76,7 @@ async function holdOtherMatches({ id_match, id_user, id_competition }, db) {
 
 async function getDeclinableMatch({ id_match, id_user }, db) {
   const { rows } = await db.query(`
-    SELECT m.id_match, m.id_team, m.id_user, m.id_competition, t.created_by
+    SELECT m.id_match, m.id_team, m.id_user, m.id_slot, m.id_competition, t.created_by
     FROM wodmatch.matches m
     JOIN wodmatch.teams t ON t.id_team = m.id_team
     WHERE m.id_match = $1 AND m.id_user = $2 AND m.status = 'proposed'
@@ -89,7 +94,25 @@ async function releaseHeldMatches({ id_user, id_competition }, db) {
     WHERE id_user = $1 AND id_competition = $2 AND status = 'on_hold'`, [id_user, id_competition]);
 }
 
+// Proposition en cours, appartenant à une team dont je suis le créateur
+async function getCancellableMatch({ id_match, id_user }, db) {
+  const { rows } = await db.query(`
+    SELECT m.id_match, m.id_team, m.id_user, m.id_competition
+    FROM wodmatch.matches m
+    JOIN wodmatch.teams t ON t.id_team = m.id_team
+    WHERE m.id_match = $1 AND t.created_by = $2 AND m.status = 'proposed'
+    FOR UPDATE OF m`, [id_match, id_user]);
+  return rows[0] ?? null;
+}
+
+async function setMatchMatched({ id_match }, db) {
+  await db.query(`
+    UPDATE wodmatch.matches
+    SET status = 'matched', proposed_at = NULL, id_slot = NULL
+    WHERE id_match = $1`, [id_match]);
+}
+
 module.exports = { 
   getMatchesByTeams, getMatchesByUser, getProposableMatch, findFreeSlot, countFreeSlot, setMatchProposed, holdOtherMatches,
-  getDeclinableMatch, setProposalEnded, releaseHeldMatches
+  getDeclinableMatch, setProposalEnded, releaseHeldMatches, getCancellableMatch, setMatchMatched
 };

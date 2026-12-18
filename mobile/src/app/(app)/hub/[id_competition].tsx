@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useLikesHub } from '@/hooks/queries';
+import { useCancelProposal, useLikesHub } from '@/hooks/queries';
 import { RingAvatar, SquareAvatar, hub } from '@/components/Hubcomponents';
 import { Countdown } from '@/components/MatchComponents';
 import { Colors, fonts, gray } from '@/constants/theme';
@@ -16,6 +16,8 @@ const AMBER = '#F59E0B';
 const AMBER_TEXT = '#92400E';
 const GAP = 8;
 const COLS = 5;
+const PROPOSAL_TTL_HOURS = Number(process.env.EXPO_PUBLIC_PROPOSAL_TTL_HOURS ?? 48);
+const MS_PER_HOUR = 60 * 60 * 1000;
 
 const Badge = ({ n }: { n: number }) => (
   <View style={styles.badge}>
@@ -42,13 +44,14 @@ export default function HubDetail() {
   const step = (m: { step: unknown }) => m.step as string;
   const slots = recruit?.team.slots ?? [];
   const freeSlots = recruit?.team.freeSlots ?? 0;
-  const targetIdx = slots.findIndex((s) => s.filledBy === null);
   const candidates = recruit?.likers ?? [];
 
   const rMatches = recruit?.matches ?? [];
   const rActive = rMatches.filter((m) => ['matched', 'on_hold'].includes(step(m)));
   const rProposed = rMatches.filter((m) => step(m) === 'proposed');
   const rConfirmed = rMatches.filter((m) => step(m) === 'confirmed');
+  const proposedBySlot = new Map(rProposed.map((m) => [m.idSlot, m]));
+  const targetIdx = slots.findIndex((s) => s.filledBy === null && !proposedBySlot.has(s.id));
 
   const jMatches = join?.matches ?? [];
   const jProposed = jMatches.filter((m) => step(m) === 'proposed');
@@ -76,11 +79,30 @@ export default function HubDetail() {
   const firstName = (name: string) => name.split(' ')[0];
 
   // Heures restantes avant expiration (48 h après proposed_at). null si la date n'est pas dans la donnée.
-  const hoursLeft = (m: unknown) => {
-    const at = (m as { proposedAt?: string }).proposedAt;
-    if (!at) return null;
-    return Math.max(0, Math.ceil(48 - (Date.now() - new Date(at).getTime()) / 36e5));
+  const hoursLeft = (m: { proposedAt?: string | null }) => {
+    if (!m.proposedAt) return null;
+    return Math.max(0, Math.ceil(PROPOSAL_TTL_HOURS - (Date.now() - new Date(m.proposedAt).getTime()) / MS_PER_HOUR));
   };
+
+  const cancelProposal = useCancelProposal();
+  const cancellingId = cancelProposal.isPending ? cancelProposal.variables : null;
+
+  const confirmCancel = (m: { id: number; name: string }) =>
+    Alert.alert(
+      'Retirer la proposition ?',
+      `${firstName(m.name)} ne pourra plus accepter la place, et elle sera de nouveau libre.`,
+      [
+        { text: 'Garder la proposition', style: 'cancel' },
+        {
+          text: 'Retirer l\'athlète',
+          style: 'destructive',
+          onPress: () =>
+            cancelProposal.mutate(m.id, {
+              onError: (e) => Alert.alert('Erreur', e.message || 'Impossible de retirer la proposition pour le moment.'),
+            }),
+        },
+      ],
+    );
 
   if (isLoading) return <ActivityIndicator style={{ marginTop: 32 }} />;
   if (!c) return <Text style={styles.empty}>Compétition introuvable.</Text>;
@@ -110,6 +132,7 @@ export default function HubDetail() {
               {slotsW > 0 &&
                 slots.map((s, i) => {
                   const filled = s.filledBy !== null;
+                  const pending = !filled ? proposedBySlot.get(s.id) : undefined;
                   const target = i === targetIdx;
                   return (
                     <View
@@ -117,13 +140,23 @@ export default function HubDetail() {
                       style={[
                         styles.slot,
                         { width: slotW },
-                        filled ? styles.slotFilled : target ? styles.slotTarget : styles.slotFree,
+                        filled ? styles.slotFilled
+                          : pending ? styles.slotPending
+                          : target ? styles.slotTarget
+                          : styles.slotFree,
                       ]}
                     >
                       {filled ? (
                         <>
                           <SquareAvatar person={s.isOwner && me ? me : { name: 'M' }} />
                           {s.isOwner && <View style={styles.ownerDot} />}
+                        </>
+                      ) : pending ? (
+                        <>
+                          <View style={styles.pendingAvatar}>
+                            <SquareAvatar person={pending} />
+                          </View>
+                          <Text style={styles.pendingText}>En attente {s.gender}</Text>
                         </>
                       ) : (
                         <>
@@ -137,7 +170,8 @@ export default function HubDetail() {
                       )}
                     </View>
                   );
-                })}
+                })
+              }
             </View>
           )}
         </View>
@@ -180,19 +214,32 @@ export default function HubDetail() {
               <Text style={styles.title}>Proposition envoyée</Text>
               {rProposed.map((m) => {
                 const h = hoursLeft(m);
+                const cancelling = cancellingId === m.id;
                 return (
-                  <View key={m.id} style={styles.proposalCard}>
-                    <RingAvatar person={m} kind="match" size={56} />
-                    <View style={styles.flex}>
-                      <Text style={styles.nameSmall}>{m.name}</Text>
-                      <Text style={styles.waiting}>
-                        {h === null ? 'En attente · expire sous 48 h' : `En attente · expire dans ${h} h`}
-                      </Text>
+                  <Pressable key={m.id} onPress={() => openChat(m.id_conversation)}>
+                    <View style={[styles.proposalCard, cancelling && { opacity: 0.6 }]}>
+                      <RingAvatar person={m} kind="match" size={56} />
+                      <View style={styles.flex}>
+                        <Text style={styles.nameSmall}>{m.name}</Text>
+                        <Text style={styles.waiting}>
+                          {cancelling
+                            ? 'Retrait en cours…'
+                            : h === null
+                              ? `Invitation en attente expire sous ${PROPOSAL_TTL_HOURS} h`
+                              : `Invitation en attente expire dans ${h} h`}
+                        </Text>
+                      </View>
+                      <Pressable
+                        style={styles.btnSmall}
+                        disabled={cancelProposal.isPending}
+                        onPress={() => confirmCancel(m)}
+                      >
+                        {cancelling
+                          ? <ActivityIndicator size="small" color={Colors.ink} />
+                          : <Text style={styles.btnSmallText}>Annuler</Text>}
+                      </Pressable>
                     </View>
-                    <Pressable style={styles.btnSmall} onPress={() => todo('annuler', m.id)}>
-                      <Text style={styles.btnSmallText}>Annuler</Text>
-                    </Pressable>
-                  </View>
+                  </Pressable>
                 );
               })}
             </View>
@@ -209,9 +256,7 @@ export default function HubDetail() {
                 {rActive.map((m, i) => {
                   const onHold = step(m) === 'on_hold';
                   const blocked = onHold || freeSlots <= 0;
-                  const preview = onHold
-                    ? 'Cet athlète a une proposition en cours'
-                    : (m as { lastMessage?: string }).lastMessage ?? 'Match en cours';
+                  const preview = onHold ? 'Cet athlète a une proposition en cours' : m.lastMessage ?? 'Match en cours';
 
                   return (
                     <Pressable key={m.id} style={[styles.msgRow, i === 0 && { borderTopWidth: 0 }]} onPress={() => openChat(m.id_conversation)}>
@@ -222,8 +267,7 @@ export default function HubDetail() {
                       </View>
                       {!blocked && 
                         <Pressable
-                          style={[styles.btnInt, blocked && styles.btnIntOff]}
-                          disabled={blocked}
+                          style={styles.btnInt}
                           onPress={() =>
                             openPropose({ matchId: m.id, name: firstName(m.name), otherMatches: otherMatchesOf(m) })
                           }
@@ -238,6 +282,11 @@ export default function HubDetail() {
               {freeSlots === 0 && (
                 <Text style={styles.note}>
                   Des propositions sont déjà en attente pour toutes les places disponibles de cette équipe.
+                </Text>
+              )}
+              {freeSlots > 0 && (
+                <Text style={styles.note}>
+                  Il te reste encore {freeSlots} proposition{freeSlots > 1 ? 's' : ''} à faire pour compléter ta team.
                 </Text>
               )}
             </View>
@@ -342,6 +391,13 @@ export default function HubDetail() {
 }
 
 const styles = StyleSheet.create({
+  slotPending: { borderColor: AMBER, borderStyle: 'dashed' },
+  pendingAvatar: { ...StyleSheet.absoluteFill, opacity: 0.4 },
+  pendingText: {
+    position: 'absolute', bottom: 4, fontSize: 10, fontWeight: '800',
+    color: Colors.white, textAlign: 'center',
+  },
+
   screen: { flex: 1, backgroundColor: '#F4F4F2' },
   msgList: { borderTopWidth: 1.5, borderTopColor: gray.g05 },
   flex: { flex: 1 },
@@ -436,7 +492,7 @@ const styles = StyleSheet.create({
   },
   btnIntOff: { backgroundColor: '#EDEDF0' },
   btnIntText: { fontSize: 14, fontWeight: '700', color: Colors.white },
-  note: { fontSize: 12, color: Colors.muted },
+  note: { fontSize: 12, color: Colors.muted, marginTop: 8 },
 
   // cartes (côté « je cherche » et « intégrés »)
   card: {

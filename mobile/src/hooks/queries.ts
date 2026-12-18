@@ -194,8 +194,10 @@ export function useLikesHub() {
           step: m.step,
           id_conversation: m.id_conversation,
           id_user: Number(m.id), // "2" -> 2
+          idSlot: m.idSlot,
           proposedAt: m.proposedAt,
           otherMatches: m.otherMatches,
+          lastMessage: m.lastMessage,
         })),
       })),
     }),
@@ -223,9 +225,11 @@ export function useRespondToLike() {
   return useMutation({
     mutationFn: (v: { id_team: number; id_user_to: number; direction: 'like' | 'pass' }) =>
       api('/swipes/respond-to-like', { method: 'POST', body: JSON.stringify(v) }) as Promise<{ match: boolean }>,
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['likesHub'] });
-      qc.invalidateQueries({ queryKey: ['conversations'] });
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['likesHub'] }),
+        qc.invalidateQueries({ queryKey: ['conversations'] }),
+      ]);
     },
   });
 }
@@ -236,7 +240,7 @@ export function useProposePlace() {
   return useMutation({
     mutationFn: (id_match: number) =>
       api('/likes/propose-place', { method: 'POST', body: JSON.stringify({ id_match }) }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['likesHub'] }),
+    onSettled: async () => { await qc.invalidateQueries({ queryKey: ['likesHub'] }); },
   });
 }
 
@@ -246,6 +250,17 @@ export function useDeclineProposal() {
   return useMutation({
     mutationFn: (id_match: number) =>
       api('/likes/decline-proposal', { method: 'POST', body: JSON.stringify({ id_match }) }),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['likesHub'] }),
+    onSettled: async () => { await qc.invalidateQueries({ queryKey: ['likesHub'] }); },
+  });
+}
+
+
+export function useCancelProposal() {
+  const api = useWodmatchApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id_match: number) =>
+      api('/likes/cancel-proposal', { method: 'POST', body: JSON.stringify({ id_match }) }),
+    onSettled: async () => { await qc.invalidateQueries({ queryKey: ['likesHub'] }); },
   });
 }

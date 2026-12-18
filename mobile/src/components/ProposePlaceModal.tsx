@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/constants/theme';
+import { Colors, gray } from '@/constants/theme';
 
 type Props = {
   visible: boolean;
@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
-    backgroundColor: '#1C1C1E',
+    backgroundColor: '#fff',
     borderTopLeftRadius: 28, borderTopRightRadius: 28,
     paddingHorizontal: 20,
   },
@@ -165,21 +165,21 @@ const styles = StyleSheet.create({
   },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#48484A' },
   title: {
-    fontSize: 28, lineHeight: 30, fontWeight: '900', fontStyle: 'italic',
-    textTransform: 'uppercase', color: Colors.white,
+    fontSize: 26, lineHeight: 30, fontWeight: '900', fontStyle: 'italic',
+    textTransform: 'uppercase', color: gray.g10,
     // fontFamily: 'TaFontCondensee',  // ← ta police titre
   },
-  subtitle: { fontSize: 15, lineHeight: 21, color: '#A1A1A6', marginTop: 12 },
+  subtitle: { fontSize: 15, lineHeight: 21, color: gray.g07, marginTop: 12, fontWeight: '600' },
   info: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     backgroundColor: '#2C2C2E', borderRadius: 12, padding: 16, marginTop: 20,
   },
-  infoText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600', color: Colors.white },
+  infoText: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600', color: gray.g09 },
   primary: {
-    height: 52, borderRadius: 12, backgroundColor: Colors.red,
+    height: 52, borderRadius: 12, backgroundColor: Colors.red, color: '#fff',
     alignItems: 'center', justifyContent: 'center', marginTop: 24,
   },
-  primaryText: { fontSize: 16, fontWeight: '700', color: Colors.white },
+  primaryText: { fontSize: 16, fontWeight: '700', color: '#fff' },
   secondary: { height: 48, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
-  secondaryText: { fontSize: 15, fontWeight: '600', color: '#D1D1D6' },
+  secondaryText: { fontSize: 15, fontWeight: '600', color: gray.g07 },
 });

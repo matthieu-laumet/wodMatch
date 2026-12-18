@@ -1,3 +1,4 @@
+const { cancelProposalService } = require("../services/cancelProposal.service");
 const { declineProposalService } = require("../services/declineProposal.service");
 const { getLikesHubService } = require("../services/likesHub.service");
 const { proposeMatchService } = require("../services/proposeMatch.service");
@@ -40,4 +41,18 @@ async function declinePlace(req, res) {
   }
 }
 
-module.exports = { getHub, proposePlace, declinePlace };
+async function cancelPlace(req, res) {
+  const id_match = Number(req.body.id_match);
+  if (!Number.isInteger(id_match) || id_match <= 0) {
+    return res.status(400).json({ error: 'id_match invalide' });
+  }
+  try {
+    await cancelProposalService({ id_match, id_user: req.id_user });
+    res.status(200).json({ ok: true });
+  } catch (error) {
+    console.log('[cancelPlace]', error.message);
+    res.status(error.status || 500).json({ error: error.status ? error.message : 'Erreur serveur' });
+  }
+}
+
+module.exports = { getHub, proposePlace, declinePlace, cancelPlace };
