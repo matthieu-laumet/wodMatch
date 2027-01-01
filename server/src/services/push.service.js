@@ -105,7 +105,35 @@ async function notifyProposalCancelled({ id_team, id_user }) {
   })));
 }
 
+async function notifyProposalExpired({ id_team, id_user }) {
+  const { rows, athlete_first_name } = await getMatchPushData({ id_team, id_user, toAthlete: true, toCaptain: true });
+  if (!rows.length) return;
+
+  await sendPush(rows.map(r => ({
+    to: r.token,
+    sound: 'default',
+    title: 'Proposition expirée',
+    body: r.is_captain
+      ? `${athlete_first_name ?? 'L’athlète'} n’a pas répondu à temps. La place est de nouveau libre.`
+      : `Tu n’as pas répondu à temps à la proposition de ${r.team_name}.`,
+    data: { type: 'proposal_expired', id_team, id_competition: r.id_competition },
+  })));
+}
+
+async function notifyRemoval({ id_team, id_user }) {
+  const { rows } = await getMatchPushData({ id_team, id_user, toAthlete: true, toCaptain: false });
+  if (!rows.length) return;
+
+  await sendPush(rows.map(r => ({
+    to: r.token,
+    sound: 'default',
+    title: 'Changement dans ta team',
+    body: `Tu ne fais plus partie de la team ${r.team_name}.`,
+    data: { type: 'removed', id_team, id_competition: r.id_competition },
+  })));
+}
+
 module.exports = { 
   sendPush, notifyCaptainOfLike, notifyMatch, notifyMessage, notifyProposal, notifyProposalDeclined,
-  notifyProposalCancelled
+  notifyProposalCancelled, notifyProposalExpired, notifyRemoval
 };

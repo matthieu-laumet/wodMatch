@@ -2,6 +2,7 @@ const { cancelProposalService } = require("../services/cancelProposal.service");
 const { declineProposalService } = require("../services/declineProposal.service");
 const { getLikesHubService } = require("../services/likesHub.service");
 const { proposeMatchService } = require("../services/proposeMatch.service");
+const { removeMemberService } = require("../services/removeMember.service");
 
 async function getHub(req, res) {
   try {
@@ -55,4 +56,19 @@ async function cancelPlace(req, res) {
   }
 }
 
-module.exports = { getHub, proposePlace, declinePlace, cancelPlace };
+async function removeMember(req, res) {
+  const id_team = Number(req.body.id_team);
+  const id_user = Number(req.body.id_user);
+  if (!Number.isInteger(id_team) || !Number.isInteger(id_user)) {
+    return res.status(400).json({ error: 'Paramètres invalides' });
+  }
+  try {
+    await removeMemberService({ id_owner: req.id_user, id_team, id_user });
+    res.status(200).json({ success: true });
+  } catch (error) {
+    console.log('[removeMember]', error.message);
+    res.status(error.status || 500).json({ error: error.status ? error.message : 'Erreur serveur' });
+  }
+}
+
+module.exports = { getHub, proposePlace, declinePlace, cancelPlace, removeMember };

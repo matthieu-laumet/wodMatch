@@ -1,7 +1,7 @@
 # WodMatch : workflow Likes → Match → Intégration
 
-> Statut du document : **workflow validé**, implémentation à venir.
-> Dernière mise à jour : 7 novembre 2026
+> Statut du document : **workflow validé**, implémentation en cours.
+> Dernière mise à jour : 30 décembre 2026
 
 ## 1. Objectif
 
@@ -34,11 +34,11 @@ Il n'y a pas d'état « rep » distinct dans le pipeline : ces deux boutons remp
 ## 3. Statuts de `wodmatch.matches.status`
 
 ```
-matched ──► proposed ──► confirmed
-   ▲            │
+matched ──► proposed ──► confirmed ──┬──► withdrawn  (l'athlète se retire)
+   ▲            │                    └──► removed    (la team retire l'athlète)
    │            ├──► declined   (athlète refuse)
    │            ├──► expired    (48 h sans réponse)
-   │            └──► (annulée par la team)
+   │            └──► (annulée par la team : retour à « matched »)
    │
    └── retour à « matched » pour les matchs on_hold
 ```
@@ -52,6 +52,7 @@ matched ──► proposed ──► confirmed
 | `declined` | L'athlète a refusé la proposition. |
 | `expired` | La proposition a dépassé 48 h sans réponse. |
 | `withdrawn` | L'athlète s'est retiré après confirmation. |
+| `removed` | La team a retiré l'athlète après confirmation. |
 | `closed` | Match fermé car l'athlète a rejoint une autre team. |
 
 ---
@@ -68,9 +69,13 @@ Dans **une seule transaction** :
 
 ### L'athlète accepte (`proposed` → `confirmed`)
 
+Dans **une seule transaction** :
+
 1. Le slot est rempli (`team_slots.filled_by`).
-2. Les matchs `on_hold` de l'athlète sur cette compétition passent en `closed` (`closed_reason = 'joined_other_team'`).
-3. Les teams concernées sont notifiées.
+2. L'athlète est ajouté dans `team_members`.
+3. Les matchs `on_hold` de l'athlète sur cette compétition passent en `closed` (`closed_reason = 'joined_other_team'`).
+4. S'il ne reste aucun slot libre, la team passe en « complète » (`teams.status`).
+5. Les teams concernées sont notifiées.
 
 ### L'athlète refuse, ou la proposition expire (`proposed` → `declined` / `expired`)
 
@@ -84,8 +89,19 @@ Même effet qu'un refus : retour à `matched` pour les matchs `on_hold`.
 
 ### L'athlète se retire après confirmation (`confirmed` → `withdrawn`)
 
-1. Le slot se rouvre.
-2. Ses autres matchs restent `closed` (choix de simplicité : les rouvrir complique pour peu de gain).
+1. Le slot se rouvre et l'athlète est supprimé de `team_members`.
+2. La team repasse en `open`.
+3. Ses autres matchs restent `closed` (choix de simplicité : les rouvrir complique pour peu de gain).
+
+### La team retire l'athlète après confirmation (`confirmed` → `removed`)
+
+Possible uniquement **avant le début de la compétition**. Dans **une seule transaction** :
+
+1. Le match passe en `removed`.
+2. Le slot se rouvre et l'athlète est supprimé de `team_members`.
+3. La team repasse en `open`.
+4. Les matchs de l'athlète sur cette compétition avec `closed_reason = 'joined_other_team'` repassent en `matched`, et `closed_reason` est vidé. La décision ne vient pas de lui, il ne doit pas tout perdre.
+5. L'athlète est notifié.
 
 ### Expiration
 
@@ -117,7 +133,17 @@ Au moment de proposer : « Camille a aussi 2 autres matchs sur cette compétitio
 
 ### Ce que voient les autres teams
 
-Sur un match `on_hold`, le chat reste lisible, mais le bouton « Intégrer » est grisé avec le message **« Cet athlète a une proposition en cours »**. L'autre team n'est jamais nommée.
+Sur un match `on_hold`, le chat reste lisible, mais le bouton « Intégrer » est grisé ou masqué, avec le message **« Cet athlète a une proposition en cours »**. L'autre team n'est jamais nommée.
+
+### Team complète
+
+- Plus de swipe, de proposition ni de « Rep validée » / « No rep ».
+- Le backend refuse aussi un like en retour s'il ne reste aucun slot libre (erreur 409 « Team complète »).
+- La team reste visible dans le hub : la requête des teams du capitaine doit inclure les teams complètes.
+
+### Retrait d'un athlète
+
+Action discrète (« Retirer de la team »), avec une confirmation : « La place sera libérée et Camille sera prévenu(e). »
 
 ---
 
@@ -133,6 +159,8 @@ ON wodmatch.matches (id_user, id_competition)
 WHERE status IN ('proposed', 'confirmed');
 ```
 
+Si `matches.status` a une contrainte `CHECK` ou un type enum, y ajouter `removed`.
+
 ---
 
 ## 7. Backend : découpage prévu
@@ -142,10 +170,11 @@ Convention du projet : **controller** → **service** (si plusieurs appels) → 
 | Action | Service | Models utilisés (un SQL chacun) |
 |--------|---------|----------------------------------|
 | Proposer | `proposeMatchService` | `setMatchProposed`, `holdOtherMatches` |
-| Accepter | `acceptProposalService` | `setMatchConfirmed`, `fillTeamSlot`, `closeHeldMatches` |
+| Accepter | `acceptProposalService` | `setMatchConfirmed`, `fillTeamSlot`, `addTeamMember`, `closeHeldMatches`, `setTeamStatus` |
 | Refuser | `declineProposalService` | `setMatchDeclined`, `releaseHeldMatches` |
 | Annuler (team) | `cancelProposalService` | `setMatchMatched`, `releaseHeldMatches` |
-| Se retirer | `withdrawService` | `setMatchWithdrawn`, `freeTeamSlot` |
+| Se retirer | `withdrawService` | `setMatchWithdrawn`, `freeTeamSlot`, `removeTeamMember`, `setTeamStatus` |
+| Retirer (team) | `removeMemberService` | `setMatchRemoved`, `freeTeamSlot`, `removeTeamMember`, `setTeamStatus`, `reopenClosedMatches` |
 | Expirer | `expireProposalsService` | `getExpiredProposals`, puis comme « refuser » |
 
 Les services qui modifient plusieurs tables s'exécutent dans **une transaction**.
@@ -158,16 +187,21 @@ Route : `src/app/(app)/hub/[id_competition].tsx`. Bouton retour avec repli : `ro
 
 ### Côté team (« je recrute »)
 
-- **En-tête** : card de la team avec la jauge des slots et la phrase « Il te manque 1 athlète F ».
-- **Candidats** : likes à traiter, avec « Rep validée » / « No rep ». Un tap ouvre le profil complet (plus tard).
+- **En-tête** : nom de la team, division et jauge des slots. La jauge est masquée quand la team est complète.
+- **Candidats** : likes à traiter, masqués quand la team est complète. Un tap ouvre le profil.
 - **Matchs** : chat et bouton « Intégrer ».
-- **Propositions envoyées** : « En attente de Camille · expire dans 36 h », avec action pour annuler.
+- **Propositions envoyées** : « Invitation en attente expire dans 36 h », avec action pour annuler.
+- **Ma team** : les membres, capitaine compris. Un tap ouvre le profil d'un coéquipier.
+
+### Profil athlète
+
+- « Rep validée » / « No rep » uniquement si le like de l'athlète attend une réponse et que la team n'est pas complète.
 
 ### Côté athlète (« je cherche »)
 
 - Card « Team X te propose une place » avec **Accepter** / **Refuser**.
 
-Une personne n'apparaît que dans **une seule section à la fois**, selon son statut. Après chaque action, la mutation invalide `['likesHub']`.
+Après chaque action, la mutation invalide `['likesHub']`.
 
 ---
 
@@ -180,15 +214,18 @@ Une personne n'apparaît que dans **une seule section à la fois**, selon son st
 | Proposition reçue | L'athlète |
 | Proposition acceptée / refusée / expirée | La team |
 | Athlète parti vers une autre team | Les teams dont le match est `closed` |
-| Athlète retiré | La team |
+| Athlète qui se retire (`withdrawn`) | La team |
+| Athlète retiré par la team (`removed`) | L'athlète |
 
 ---
 
 ## 10. Reste à faire / décisions reportées
 
-- [ ] Vérifier les valeurs actuelles de `matches.status` et `PipelineStep`.
+- [ ] Vérifier les valeurs actuelles de `matches.status`, `teams.status` et `PipelineStep`.
+- [ ] Brancher **Accepter** / **Refuser** côté athlète.
+- [ ] Implémenter le retrait par la team (`removed`).
 - [ ] **Limite de likes** par athlète et par compétition (ex. 5 en attente). Gardé en tête, à intégrer après le workflow.
 - [ ] **Inscriptions** : gestion des compétitions externes (scrapées) et des inscriptions sur ma plateforme. À traiter dans un second temps.
-- [ ] Profil détaillé au clic sur une card candidat.
+- [x] Profil détaillé au clic sur une card candidat.
 - [ ] Job d'expiration des propositions (48 h).
 - [ ] Décider si la durée d'expiration doit être configurable.

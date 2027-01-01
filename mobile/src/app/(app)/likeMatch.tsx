@@ -23,14 +23,20 @@ const priority = (a: Row, b: Row) =>
   b.item.matches.length - a.item.matches.length ||
   a.item.competition.startDate.localeCompare(b.item.competition.startDate);
 
+const VISIBLE_STEPS: string[] = ['matched', 'proposed', 'on_hold', 'confirmed'];
+
+function keepVisible<T extends { matches: { step: string }[] }>(item: T): T {
+  return { ...item, matches: item.matches.filter((m) => VISIBLE_STEPS.includes(m.step)) };
+}
+
 export default function LikeMatch() {
   const router = useRouter();
   const { data, isLoading, refetch, isRefetching } = useLikesHub();
   const [filter, setFilter] = useState<Filter>('all');
 
   const rows = useMemo<Row[]>(() => {
-    const recruit: Row[] = (data?.recruit ?? []).map((item) => ({ kind: 'recruit', key: `r-${item.team.id}`, item }));
-    const join: Row[] = (data?.join ?? []).map((item) => ({ kind: 'join', key: `j-${item.competition.id}`, item }));
+    const recruit: Row[] = (data?.recruit ?? []).map((item) => ({ kind: 'recruit', key: `r-${item.team.id}`, item: keepVisible(item) }));
+    const join: Row[] = (data?.join ?? []).map((item) => ({ kind: 'join', key: `j-${item.competition.id}`, item: keepVisible(item) }));
     const all = [...recruit, ...join].sort(priority);
 
     // TEST : duplique la première card pour voir l'affichage compact (à supprimer ensuite)
@@ -89,7 +95,8 @@ export default function LikeMatch() {
           <View style={styles.list}>
             {visible.map((r, i) => r.kind === 'recruit'
               ? <RecruitCard key={r.key} item={r.item} h={handlers} compact={i > 0} />
-              : <JoinCard key={r.key} item={r.item} h={handlers} compact={i > 0} />)}
+              : <JoinCard key={r.key} item={r.item} h={handlers} compact={i > 0} />)
+            }
 
             {visible.length === 0 && (
               <EmptyState
@@ -106,6 +113,15 @@ export default function LikeMatch() {
 }
 
 const styles = StyleSheet.create({
+  cardWrap: { gap: 6 },
+  emptyHint: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+    gap: 8, paddingHorizontal: 14, paddingVertical: 12,
+    backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: gray.g05,
+  },
+  emptyText: { fontSize: 13, color: Colors.muted },
+  emptyLink: { fontSize: 13, fontWeight: '700', color: Colors.ink },
+
   screen: { flex: 1 },
   content: { padding: 16, paddingBottom: 32, gap: 14 },
   heading: { fontSize: 24, fontWeight: '700', textTransform: 'uppercase', color: Colors.ink },

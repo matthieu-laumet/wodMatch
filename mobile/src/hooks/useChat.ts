@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { io, Socket } from 'socket.io-client';
@@ -38,28 +38,50 @@ export type Conversation = {
 // À monter UNE fois, dans le layout (app)
 export function useChatSocket() {
   const qc = useQueryClient();
+  const api = useWodmatchApi();
   const { getAccessToken } = useAuth();
+  const tokenRef = useRef(getAccessToken);
+  const apiRef = useRef(api);
+  tokenRef.current = getAccessToken;
+  apiRef.current = api;
 
   useEffect(() => {
     let retry: ReturnType<typeof setTimeout>;
-    const s = io(SOCKET_URL, { auth: cb => cb({ token: getAccessToken() }) });
+    const s = io(SOCKET_URL, { auth: cb => cb({ token: tokenRef.current() }) });
     socket = s;
 
     const refresh = (id?: number) => {
       qc.invalidateQueries({ queryKey: ['conversations'] });
       qc.invalidateQueries({ queryKey: id ? ['messages', id] : ['messages'] });
     };
+    const refreshHub = () => qc.invalidateQueries({ queryKey: ['likesHub'] });
     s.on('connect', () => {
       if (openId) s.emit('conversation:open', openId);
-      refresh(); // messages manqués
+      refresh();
+      refreshHub();
+    });
+    s.on('connect_error', e => {
+      console.log('[socket] erreur', e.message);
+      if (s.active) return; // socket.io réessaie tout seul
+      clearTimeout(retry);
+      retry = setTimeout(async () => {
+        if (e.message === 'unauthorized') {
+          // un appel authentifié pour déclencher le renouvellement du token
+          await apiRef.current('/conversations/get-conversations').catch(() => {});
+        }
+        s.connect();
+      }, 5000);
     });
     s.on('message:new', m => refresh(m.id_conversation));
     s.on('message:updated', m => refresh(m.id_conversation));
     s.on('message:deleted', m => refresh(m.id_conversation));
-    // Un refus du serveur (jeton expiré) ne relance pas la connexion tout seul
-    s.on('connect_error', () => {
-      if (!s.active) retry = setTimeout(() => s.connect(), 5000);
+    s.on('match:expired', data => {
+      console.log('[socket] match:expired', data);
+      refreshHub();
     });
+    s.on('match:declined', refreshHub);
+    s.on('match:proposed', refreshHub);
+    s.on('match:removed', refreshHub);
 
     const sub = AppState.addEventListener('change', state => {
       clearTimeout(retry);

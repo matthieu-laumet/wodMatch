@@ -22,6 +22,21 @@ const STATUS: Record<string, string> = {
   on_hold: 'Proposition en cours',
   proposed: 'Proposition envoyée',
   confirmed: 'Dans la team',
+  removed: 'Plus dans la team',
+};
+
+// [message côté capitaine, message côté athlète]
+const LOCK_REASONS: Record<string, [string, string]> = {
+  declined: ['L’athlète a refusé la place.', 'Tu as refusé la place.'],
+  expired: ['La proposition a expiré sans réponse.', 'Tu n’as pas répondu à temps à la proposition.'],
+  withdrawn: ['L’athlète s’est retiré de la team.', 'Tu t’es retiré de la team.'],
+  closed: ['L’athlète a rejoint une autre team.', 'Tu as rejoint une autre team.'],
+};
+
+// Bandeau d'information : la conversation reste ouverte
+// [message côté capitaine, message côté athlète]
+const INFO_REASONS: Record<string, [string, string]> = {
+  removed: ['Tu as retiré l’athlète de la team.', 'Tu ne fais plus partie de la team.'],
 };
 
 // ---------- Helpers ----------
@@ -123,8 +138,23 @@ export default function Conversation() {
     ?? (conv?.id_athlete === myId ? conv?.team_name : conv?.athlete_first_name)
     ?? 'Discussion';
   const step = match?.step as string | undefined;
-  const showButton = step === 'matched' || step === 'on_hold';
-  const blocked = step === 'on_hold' || !!recruit?.matches.some(m => (m.step as string) === 'proposed');
+  const lockReason = step ? LOCK_REASONS[step]?.[rMatch ? 0 : 1] : undefined;
+  const infoReason = step ? INFO_REASONS[step]?.[rMatch ? 0 : 1] : undefined;
+  // Places déjà réservées par une proposition en attente
+  const reservedSlots = new Set(
+    (recruit?.matches ?? []).filter(m => (m.step as string) === 'proposed').map(m => m.idSlot),
+  );
+
+  // Une place libre, non réservée, mixte ou du genre de l'athlète
+  const hasSlot = !!recruit?.team.slots.some(
+    s => s.filledBy === null
+      && !reservedSlots.has(s.id)
+      && (!s.gender || s.gender === rMatch?.gender),
+  );
+
+  const showButton = step === 'on_hold'
+    || (step === 'matched' && (!rMatch || hasSlot))
+    || (step === 'removed' && hasSlot);
 
   const athleteId = rMatch?.id_user;
   const canOpenProfile = !!rMatch && !!athleteId;
@@ -219,8 +249,8 @@ export default function Conversation() {
   };
 
   // Position du menu : sous la bulle, ou au-dessus s'il n'y a pas la place
-  const canEditMenu = menu?.message.id_sender === myId;
-  const menuH = (canEditMenu ? 3 : 1) * MENU_ITEM_H + 8; // copier / modifier / supprimer
+  const canEditMenu = menu?.message.id_sender === myId && !lockReason;
+  const menuH = (canEditMenu ? 3 : 1) * MENU_ITEM_H + 8;  // copier / modifier / supprimer
   const menuPos = menu && (() => {
     const below = menu.y + menu.height + MENU_GAP;
     const fitsBelow = below + menuH <= winH - insets.bottom - 8;
@@ -252,7 +282,7 @@ export default function Conversation() {
           accessibilityRole="button"
           accessibilityLabel={`Voir le profil de ${name}`}
         >
-          <RingAvatar person={rMatch ?? { name }} kind="match" size={52} />
+          <RingAvatar person={rMatch ?? { name }} kind="match" size={52} inactive={!!lockReason} />
           <View style={{ flex: 1 }}>
             <Text style={styles.name} numberOfLines={1}>{name}</Text>
             {step && <Text style={styles.status}>{STATUS[step] ?? ''}</Text>}
@@ -260,11 +290,11 @@ export default function Conversation() {
         </Pressable>
         {rMatch && showButton && !blockedReason && (
           <Pressable style={styles.btn} onPress={() => openPropose({ matchId: rMatch.id, name, otherMatches })}>
-            <Text style={styles.btnText}>Intégrer</Text>
+            <Text style={styles.btnText}>{step === 'removed' ? 'Ré-intégrer' : 'Intégrer'}</Text>
           </Pressable>
         )}
       </View>
-      {rMatch && showButton && blockedReason && (
+      {rMatch && blockedReason && ['matched', 'on_hold', 'removed'].includes(step ?? '') && (
         <View style={styles.banner}>
           <Ionicons name="time-outline" size={18} color="#92400E" />
           <Text style={styles.bannerText}>{blockedReason}</Text>
@@ -329,7 +359,7 @@ export default function Conversation() {
         />
       )}
 
-      {send.isError && (
+      {send.isError && !lockReason && (
         <Pressable onPress={() => send.mutate(send.variables!)}>
           <Text style={styles.error}>Message non envoyé. Toucher pour réessayer.</Text>
         </Pressable>
@@ -338,7 +368,7 @@ export default function Conversation() {
       {update.isError && <Text style={styles.error}>Modification impossible. Réessaie.</Text>}
       {del.isError && <Text style={styles.error}>Suppression impossible. Réessaie.</Text>}
 
-      {editing && (
+      {editing && !lockReason && (
         <View style={styles.editBar}>
           <Ionicons name="pencil" size={16} color={Colors.muted} />
           <View style={{ flex: 1 }}>
@@ -350,25 +380,37 @@ export default function Conversation() {
           </Pressable>
         </View>
       )}
-
-      <View style={[styles.composer, { paddingBottom: kbOpen ? 8 : Math.max(insets.bottom, 12) }]}>
-        <TextInput
-          ref={inputRef}
-          style={styles.input}
-          value={text}
-          onChangeText={setText}
-          placeholder="Ton message"
-          multiline
-          maxLength={2000}
-        />
-        <Pressable
-          style={styles.send}
-          onPress={submit}
-          accessibilityLabel={editing ? 'Valider' : 'Envoyer'}
-        >
-          <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={22} color={Colors.white} />
-        </Pressable>
-      </View>
+      {!!infoReason && (
+        <View style={[styles.locked, { paddingBottom: 12 }]}>
+          <Ionicons name="information-circle-outline" size={18} color={Colors.muted} />
+          <Text style={styles.lockedText}>{infoReason}</Text>
+        </View>
+      )}
+      {lockReason ? (
+        <View style={[styles.locked, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+          <Ionicons name="lock-closed-outline" size={18} color={Colors.muted} />
+          <Text style={styles.lockedText}>{lockReason} Cette conversation est fermée.</Text>
+        </View>
+      ) : (
+        <View style={[styles.composer, { paddingBottom: kbOpen ? 8 : Math.max(insets.bottom, 12) }]}>
+          <TextInput
+            ref={inputRef}
+            style={styles.input}
+            value={text}
+            onChangeText={setText}
+            placeholder="Ton message"
+            multiline
+            maxLength={2000}
+          />
+          <Pressable
+            style={styles.send}
+            onPress={submit}
+            accessibilityLabel={editing ? 'Valider' : 'Envoyer'}
+          >
+            <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={22} color={Colors.white} />
+          </Pressable>
+        </View>
+      )}
 
       <Modal
         transparent
@@ -397,7 +439,7 @@ export default function Conversation() {
                   <Ionicons name="copy-outline" size={20} color={Colors.ink} />
                   <Text style={styles.menuText}>Copier</Text>
                 </Pressable>
-                {canEditMenu && (
+                {canEditMenu && !lockReason && (
                   <>
                     <Pressable style={styles.menuItem} onPress={startEdit}>
                       <Ionicons name="pencil-outline" size={20} color={Colors.ink} />
@@ -421,6 +463,12 @@ export default function Conversation() {
 }
 
 const styles = StyleSheet.create({
+  locked: { 
+    flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 0,
+    borderTopWidth: 1, borderTopColor: gray.g04, backgroundColor: '#F4F4F2' 
+  },
+  lockedText: { flex: 1, fontSize: 13, fontWeight: '600', color: Colors.muted },
+
   banner: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: '#FEF3C7' },
   bannerText: { flex: 1, fontSize: 13, fontWeight: '600', color: '#92400E' },
 

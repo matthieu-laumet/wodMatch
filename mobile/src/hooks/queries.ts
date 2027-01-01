@@ -198,6 +198,7 @@ export function useLikesHub() {
           proposedAt: m.proposedAt,
           otherMatches: m.otherMatches,
           lastMessage: m.lastMessage,
+          gender: m.gender,
         })),
       })),
     }),
@@ -261,6 +262,16 @@ export function useCancelProposal() {
   return useMutation({
     mutationFn: (id_match: number) =>
       api('/likes/cancel-proposal', { method: 'POST', body: JSON.stringify({ id_match }) }),
+    onSettled: async () => { await qc.invalidateQueries({ queryKey: ['likesHub'] }); },
+  });
+}
+
+export function useRemoveMember() {
+  const api = useWodmatchApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id_team: number; id_user: number }) =>
+      api('/likes/remove-member', { method: 'POST', body: JSON.stringify(v) }),
     onSettled: async () => { await qc.invalidateQueries({ queryKey: ['likesHub'] }); },
   });
 }

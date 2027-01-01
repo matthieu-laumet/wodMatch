@@ -8,12 +8,12 @@ function initSocket(httpServer) {
 
   io.use((socket, next) => {
     try {
-      // À ADAPTER : même secret et même champ que dans verifyJWT
       const payload = jwt.verify(socket.handshake.auth?.token, process.env.ACCESS_TOKEN_SECRET);
-      socket.data.id_user = Number(payload.id_user);
+      socket.data.id_user = Number(payload.UserInfo?.id_user);
       if (!socket.data.id_user) throw new Error('id manquant');
       next();
-    } catch {
+    } catch (error) {
+      console.log('[socket] refus', error.message);
       next(new Error('unauthorized'));
     }
   });

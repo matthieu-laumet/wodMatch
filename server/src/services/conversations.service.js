@@ -3,6 +3,7 @@ const {
   getParticipantIds, insertMessage, getMessageByClientId, upsertRead,
   updateOneMessage,
   deleteOneMessage,
+  isLocked,
 } = require('../models/conversations.model');
 const { getZoneCompetitionsByIds } = require('../models/wodzone.model');
 const { getIO } = require('../socket');
@@ -11,6 +12,12 @@ const { notifyMessage } = require('./push.service');
 async function assertAccess(id_conversation, id_user) {
   if (!(await canAccess({ id_conversation, id_user }))) {
     throw Object.assign(new Error('Conversation inaccessible'), { status: 403 });
+  }
+}
+
+async function assertOpen(id_conversation) {
+  if (await isLocked(id_conversation)) {
+    throw Object.assign(new Error('Cette conversation est fermée'), { status: 403 });
   }
 }
 
@@ -62,6 +69,7 @@ async function broadcast(message) {
 
 async function sendMessageService({ id_conversation, id_user, client_id, content }) {
   await assertAccess(id_conversation, id_user);
+  await assertOpen(id_conversation);
   const key = { id_conversation, id_sender: id_user, client_id };
   const message = await insertMessage({ ...key, content });
   if (!message) return getMessageByClientId(key); // renvoi : ni doublon ni second push
@@ -77,6 +85,7 @@ async function markReadService({ id_conversation, id_user, last_read_id }) {
 
 async function updateMessageService({ id_conversation, id_user, id_message, content }) {
   await assertAccess(id_conversation, id_user);
+  await assertOpen(id_conversation);
   const message = await updateOneMessage({ id_conversation, id_message, id_sender: id_user, content });
   if (!message) throw Object.assign(new Error('Message introuvable'), { status: 404 });
 
@@ -92,6 +101,7 @@ async function updateMessageService({ id_conversation, id_user, id_message, cont
 
 async function deleteMessageService({ id_conversation, id_user, id_message }) {
   await assertAccess(id_conversation, id_user);
+  await assertOpen(id_conversation);
   const message = await deleteOneMessage({ id_conversation, id_message, id_sender: id_user });
   if (!message) throw Object.assign(new Error('Message introuvable'), { status: 404 });
 

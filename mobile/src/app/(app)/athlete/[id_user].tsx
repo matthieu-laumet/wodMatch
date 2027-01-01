@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
+  ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions,
   type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { Image } from 'expo-image';
@@ -8,13 +8,14 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useAthleteProfile, useRespondToLike } from '@/hooks/queries';
+import { useAthleteProfile, useLikesHub, useRemoveMember, useRespondToLike } from '@/hooks/queries';
 import { Colors, gray } from '@/constants/theme';
 import { userPhotoUrl } from '@/lib/images';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useAuth } from '@/context/AuthContext';
 import { CompetRank } from '@/types/competition';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import ConfirmRemoveModal from '@/components/ConfirmRemoveModal';
 
 // Cloudinary : colorie l'image en blanc (les zones transparentes restent transparentes) et la convertit en PNG
 const whiteIcon = (url: string) =>
@@ -38,12 +39,23 @@ export default function AthleteProfile() {
     id_user: string; id_competition?: string; id_team?: string;
   }>();
   const respond = useRespondToLike();
+  const removeMember = useRemoveMember();
   const itsMe = id_user.toString() === myId.toString();
-  const showActions = !itsMe && !!id_competition && !!id_team;
+  const { data: hubData } = useLikesHub();
+  const recruit = hubData?.recruit.find(r => r.team.id === Number(id_team));
+  const isComplete = !!recruit && recruit.team.slots.every(s => s.filledBy !== null);
+  const isPendingLiker = !!recruit?.likers.some(l => l.id === String(id_user));
+  const showActions = !itsMe && !!id_competition && isPendingLiker && !isComplete;
+  const isTeammate = !!recruit?.team.slots.some(
+    s => String(s.filledBy) === String(id_user) && !s.isOwner,
+  );
+  const notStarted = !!recruit && new Date(recruit.competition.begin.replace(' ', 'T')) > new Date();
+  const canRemove = !itsMe && isTeammate && notStarted;
   const { data: p, isLoading } = useAthleteProfile(Number(id_user));
   const [photoIndex, setPhotoIndex] = useState(0);
   const [pastHero, setPastHero] = useState(false); // true quand la photo est sortie de l'écran
   const [busy, setBusy] = useState<'like' | 'pass' | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
 
   const HERO_H = width * 1.25;
 
@@ -66,6 +78,18 @@ export default function AthleteProfile() {
       },
     );
   };
+
+  const removeFromTeam = () =>
+    removeMember.mutate(
+      { id_team: Number(id_team), id_user: Number(id_user) },
+      {
+        onSuccess: () => {
+          setRemoveOpen(false);
+          router.dismissTo('/likeMatch');
+        },
+        onError: e => { setRemoveOpen(false); Alert.alert('Erreur', e.message); },
+      },
+    );
 
   // Photos de l'athlète (route protégée) ; repli sur son avatar
   const avatar = p as { photoUrl?: string; photoHeaders?: Record<string, string> } | undefined;
@@ -108,7 +132,7 @@ export default function AthleteProfile() {
     <View style={styles.root}>
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={{ paddingBottom: 120 }}
+        contentContainerStyle={{ paddingBottom: showActions ? 120 : insets.bottom }}
         showsVerticalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -251,6 +275,13 @@ export default function AthleteProfile() {
               </View>
             </View>
           )}
+          {canRemove && (
+            <Pressable style={styles.removeRow} onPress={() => setRemoveOpen(true)} accessibilityRole="button">
+              <Ionicons name="person-remove-outline" size={20} color={ACCENT} />
+              <Text style={styles.removeText}>Retirer de la team</Text>
+              <Ionicons name="chevron-forward" size={20} color={ACCENT} />
+            </Pressable>
+          )}
         </View>
 
       </ScrollView>
@@ -320,11 +351,25 @@ export default function AthleteProfile() {
           </View>
         </View>
       )}
+      <ConfirmRemoveModal
+        visible={removeOpen}
+        name={p.name}
+        loading={removeMember.isPending}
+        onCancel={() => setRemoveOpen(false)}
+        onConfirm={removeFromTeam}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  removeRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    marginHorizontal: -PAD, paddingHorizontal: PAD, paddingVertical: 18,
+    borderTopWidth: 1, borderTopColor: gray.g05,
+  },
+  removeText: { flex: 1, fontSize: 13, fontWeight: '700', color: ACCENT },
+
   actionBar: {
     position: 'absolute', left: 0, right: 0, bottom: 0,
     paddingHorizontal: PAD, paddingTop: 10, gap: 6,
@@ -418,7 +463,7 @@ const styles = StyleSheet.create({
   },
   level: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   levelText: { fontSize: 16, fontWeight: '600', color: '#fff' },
-  content: { padding: PAD, gap: 16 },
+  content: { padding: PAD, paddingBottom: 0, gap: 16 },
   muted: { fontSize: 14, color: Colors.muted },
   bio: { fontSize: 16, lineHeight: 22, color: '#444' },
   funLabel: { fontSize: 16, fontWeight: '700', color: Colors.ink },

@@ -64,9 +64,8 @@ export type TeamProfile = {
 };
 
 // Types de l'écran. Chaque champ indique la table / colonne d'où il viendra.
-
 export type PipelineStep =
-  'matched' | 'proposed' | 'on_hold' | 'confirmed' | 'declined' | 'expired' | 'withdrawn' | 'closed';
+  'matched' | 'proposed' | 'on_hold' | 'confirmed' | 'declined' | 'expired' | 'withdrawn' | 'removed' | 'closed';
 
 /** Quelqu'un (ou une team) qui m'a liké : swipes.direction = 'like' */
 /** Athlète qui a liké ma team (onglet « Je recrute ») */
@@ -95,6 +94,7 @@ export interface MatchSummary {
   otherMatches?: number;      // côté « je recrute » uniquement
   lastMessage?: string | null;  
   idSlot?: number | null;
+  gender?: string | null; // côté « je recrute » uniquement
 }
 
 export interface Slot {
@@ -144,6 +144,7 @@ export type RecruitMatch = ApiPerson & {
   otherMatches: number;
   lastMessage?: string | null;
   idSlot?: number | null;
+  gender?: string | null;
 };
 
 export type AthleteExtras = {

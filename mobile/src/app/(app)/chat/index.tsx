@@ -34,14 +34,16 @@ function SectionTitle({ title, count, color = Colors.ink }: { title: string; cou
   );
 }
 
-function StripItem({ person, kind, onPress }: { person: Person; kind: 'like' | 'match'; onPress: () => void }) {
+function StripItem({ person, kind, onPress, inactive }: { person: Person; kind: 'like' | 'match'; onPress: () => void; inactive?: boolean }) {
   return (
     <Pressable style={styles.stripItem} onPress={onPress} accessibilityLabel={person.name}>
-      <RingAvatar person={person} kind={kind} size={64} />
+      <RingAvatar person={person} kind={kind} size={64} inactive={inactive} />
       <Text style={styles.stripName} numberOfLines={1}>{person.name}</Text>
     </Pressable>
   );
 }
+
+const INACTIVE_STEPS: string[] = ['declined', 'expired', 'withdrawn', 'closed'];
 
 // ---------- Écran ----------
 export default function ChatList() {
@@ -64,6 +66,13 @@ export default function ChatList() {
       if (m.id_conversation != null) personByConv.set(m.id_conversation, m);
     }),
   );
+
+  const inactiveConvs = new Set<number>();
+    [ ...(likes?.recruit ?? []).flatMap(r => r.matches),
+      ...(likes?.join ?? []).flatMap(j => j.matches),
+    ].forEach(m => {
+      if (m.id_conversation != null && INACTIVE_STEPS.includes(m.step)) inactiveConvs.add(m.id_conversation);
+    });
 
   // Likes en attente (côté capitaine) : un item par athlète et par team
   const likesShown = (likes?.recruit ?? []).flatMap(r =>
@@ -130,7 +139,9 @@ export default function ChatList() {
             keyExtractor={c => String(c.id_conversation)}
             contentContainerStyle={styles.strip}
             renderItem={({ item: c }) => (
-              <StripItem person={convPerson(c)} kind="match" onPress={() => openConv(c)} />
+              <View style={inactiveConvs.has(c.id_conversation) && styles.inactive}>
+                <StripItem person={convPerson(c)} kind="match" onPress={() => openConv(c)} inactive={inactiveConvs.has(c.id_conversation)} />
+              </View>
             )}
           />
         </>
@@ -169,8 +180,11 @@ export default function ChatList() {
       renderItem={({ item }) => {
         const unread = item.unread > 0;
         return (
-          <Pressable style={styles.row} onPress={() => openConv(item)}>
-            <RingAvatar person={convPerson(item)} kind="match" size={56} />
+          <Pressable
+            style={[styles.row, inactiveConvs.has(item.id_conversation) && styles.inactive]}
+            onPress={() => openConv(item)}
+          >
+            <RingAvatar person={convPerson(item)} kind="match" size={56} inactive={inactiveConvs.has(item.id_conversation)} />
             <View style={{ flex: 1 }}>
               <View style={styles.rowTop}>
                 <Text style={[styles.name, { flex: 1 }]} numberOfLines={1}>{convName(item)}</Text>
@@ -204,6 +218,7 @@ export default function ChatList() {
 }
 
 const styles = StyleSheet.create({
+  inactive: { opacity: 0.5 },
   background: { flex: 1 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 48 },
   emptyText: {

@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Countdown, Cta, Gauge } from './MatchComponents';
 import type { JoinItem, RecruitItem } from '@/types/competition';
-import { daysUntil, formatDate, likersSentence, missingLabel, plural } from '@/utils/helper';
+import { daysUntil, formatDate, missingLabel, plural } from '@/utils/helper';
 import { Colors, fonts, gray } from '@/constants/theme';
 import { AvatarRow, StatusBlock, hub } from './Hubcomponents';
 
@@ -16,44 +16,98 @@ export function EmptyState({ title, action, onPress }: { title: string; action: 
   );
 }
 
+type Person = { name: string; photoUrl?: string | null };
+
 type Shell = {
   competitionId: number;
   name: string;
   kicker: string;
   days: number;
-  likers: { name: string; photoUrl?: string | null }[];
-  likeTitle: string;
-  matches: { name: string; photoUrl?: string | null }[];
+  likers: Person[];
+  matches: (Person & { step?: string })[];
   h: Handlers;
   children?: React.ReactNode;
   compact?: boolean;
+  emptyCta: string;
+  done?: string; // libellé quand il n'y a plus rien à faire
 };
 
 /** Card H5 : toute la card est cliquable → détail de la compétition. */
-function CompetitionCard({ competitionId, name, kicker, days, likers, likeTitle, matches, h, children, compact = false }: Shell) {
-  const hasWork = likers.length > 0 || matches.length > 0;
-  const cta = likers.length > 0 ? 'Traiter les likes' : matches.length > 0 ? 'Voir les matchs' : 'Aller swiper';
-  const open = () => (hasWork ? h.onTreat(competitionId) : h.onSwipe(competitionId));
+function CompetitionCard({
+  competitionId, name, kicker, days, likers, matches, h, children, compact = false, emptyCta, done,
+}: Shell) {
+  const team = matches.filter((m) => m.step === 'confirmed');   // déjà intégrés
+  const active = matches.filter((m) => m.step !== 'confirmed'); // matchs en cours
+  const hasWork = likers.length > 0 || active.length > 0;
+  const open = () => (done || hasWork || team.length > 0 ? h.onTreat(competitionId) : h.onSwipe(competitionId));
+
+  /** Rouge = likes à traiter, vert = matchs en cours ou terminé, rien = card neutre. */
+  const green = { color: hub.match, bg: hub.matchBg, fg: Colors.greenText };
+  const tag = done
+    ? { label: done, ...green }
+    : likers.length > 0
+      ? { label: 'À traiter', color: hub.like, bg: 'rgba(228,0,15,0.1)', fg: '#B3000C' }
+      : active.length > 0
+        ? { label: 'Match en cours', ...green }
+        : null;
+  const accent = !compact || done ? tag : null;
+
   const summary = [
     likers.length > 0 ? plural(likers.length, 'like', 'likes') : null,
-    matches.length > 0 ? plural(matches.length, 'match', 'matchs') : null,
+    active.length > 0 ? plural(active.length, 'match', 'matchs') : null,
   ].filter(Boolean).join(' · ');
 
-  const todo = !compact; /** Rouge = likes à traiter, vert = matchs seuls, rien = card neutre. */
-  const tag =
-    likers.length > 0
-      ? { label: 'À traiter', color: hub.like, bg: 'rgba(228,0,15,0.1)', fg: '#B3000C' }
-      : matches.length > 0
-        ? { label: 'Match en cours', color: hub.match, bg: hub.matchBg, fg: Colors.greenText }
-        : null;
-  const accent = todo ? tag : null;
+  const renderBody = () => {
+    // 1. Team complète
+    if (done) {
+      return (
+        <View style={styles.compactFooter}>
+          <View style={styles.compactAvatars}>
+            {team.length > 0 && <AvatarRow people={team} kind="match" size={36} max={5} surface={Colors.white} />}
+          </View>
+          <Text style={[styles.open, { color: hub.match }]}>Voir la team ›</Text>
+        </View>
+      );
+    }
+
+    // 2. Rien en attente
+    if (!hasWork) {
+      return (
+        <View style={styles.emptyRow}>
+          <Text style={styles.emptyText}>Aucun like ou match en cours</Text>
+          <Text style={styles.emptyLink}>{team.length > 0 ? 'Voir ma team' : emptyCta} ›</Text>
+        </View>
+      );
+    }
+
+    // 3. Card compacte
+    if (compact) {
+      return (
+        <View style={styles.compactFooter}>
+          <View style={styles.compactAvatars}>
+            {likers.length > 0 && <AvatarRow people={likers} kind="like" size={36} max={2} surface={Colors.white} />}
+            {active.length > 0 && <AvatarRow people={active} kind="match" size={36} max={2} surface={Colors.white} />}
+          </View>
+          <Text style={[styles.open, likers.length === 0 && { color: hub.match }]}>{summary} ›</Text>
+        </View>
+      );
+    }
+
+    // 4. Grande card
+    return (
+      <View style={styles.statusRow}>
+        {likers.length > 0 && <StatusBlock kind="like" people={likers} max={active.length > 0 ? 3 : 6} />}
+        {active.length > 0 && <StatusBlock kind="match" people={active} max={likers.length > 0 ? 3 : 6} />}
+      </View>
+    );
+  };
 
   return (
     <Pressable
-      onPress={open} accessibilityRole="button" accessibilityLabel={`${name}. ${cta}`}
+      onPress={open} accessibilityRole="button" accessibilityLabel={name}
       style={({ pressed }) => [
         styles.card,
-        todo ? styles.cardTodo : styles.cardCompact,
+        compact ? styles.cardCompact : styles.cardTodo,
         accent && { borderColor: accent.color, paddingLeft: 20 },
         pressed && styles.pressed,
       ]}
@@ -70,45 +124,13 @@ function CompetitionCard({ competitionId, name, kicker, days, likers, likeTitle,
         </View>
       )}
 
-      <View style={styles.head}>
-        <View style={styles.flex}>
-          <Text style={styles.kicker}>{kicker}</Text>
-          <Text style={[styles.title, compact && styles.titleCompact]}>{name}</Text>
-        </View>
+      <View style={styles.flex}>
+        <Text style={styles.kicker}>{kicker}</Text>
+        <Text style={[styles.title, compact && styles.titleCompact]}>{name}</Text>
       </View>
 
       {children}
-
-      {compact ? (
-        <View style={styles.compactFooter}>
-          <View style={styles.compactAvatars}>
-            {likers.length > 0 && <AvatarRow people={likers} kind="like" size={36} max={2} surface={Colors.white} />}
-            {matches.length > 0 && <AvatarRow people={matches} kind="match" size={36} max={2} surface={Colors.white} />}
-          </View>
-          <Text style={[styles.open, likers.length === 0 && matches.length > 0 && { color: hub.match }]}>
-            {hasWork ? `${summary} ›` : 'Aller swiper ›'}
-          </Text>
-        </View>
-      ) : (
-        <>
-          {(likers.length > 0 || matches.length > 0) && (
-            <View style={styles.statusRow}>
-              {likers.length > 0 && (
-                <StatusBlock kind="like" people={likers} max={matches.length > 0 ? 3 : 6} />
-              )}
-              {matches.length > 0 && (
-                <StatusBlock kind="match" people={matches} max={likers.length > 0 ? 3 : 6} />
-              )}
-            </View>
-          )}
-          {/* <View style={styles.footer}>
-            <Text style={[styles.hint, accent && { color: accent.color, fontWeight: '600' }]}>
-              {hasWork ? 'Appuie pour répondre' : 'Rien à traiter pour l’instant'}
-            </Text>
-            <Text style={[styles.open, accent && { color: accent.color }]}>{hasWork ? 'Ouvrir ›' : `${cta} ›`}</Text>
-          </View> */}
-        </>
-      )}
+      {renderBody()}
     </Pressable>
   );
 }
@@ -117,18 +139,21 @@ export function RecruitCard({ item, h, compact }: { item: RecruitItem; h: Handle
   const { competition: c, team, likers, matches } = item;
   const total = team.slots.length;
   const filled = team.slots.filter((s) => s.filledBy !== null).length;
+  const complete = total > 0 && filled === total;
   const pending = Math.min(likers.length, total - filled); // plus de likes que de places libres : on plafonne
 
   return (
     <CompetitionCard
       competitionId={c.id} name={c.name} days={daysUntil(c.startDate)} h={h}
       kicker={`${team.name} · ${team.division}`} compact={compact}
-      likers={likers} likeTitle={likersSentence(likers.map((l) => l.name), 'personne')} matches={matches}
+      likers={likers} matches={matches}
+      emptyCta="Parcourir des profils"
+      done={complete ? 'Team complète' : undefined}
     >
       <View style={styles.row}>
         <Gauge slots={team.slots} pending={pending} />
         <Text style={styles.small}>
-          <Text style={styles.bold}>{filled} / {total}</Text> · {missingLabel(team.slots, team.division)}
+          <Text style={styles.bold}>{filled} / {total}</Text> · {complete ? 'au complet' : missingLabel(team.slots, team.division)}
         </Text>
       </View>
     </CompetitionCard>
@@ -137,38 +162,45 @@ export function RecruitCard({ item, h, compact }: { item: RecruitItem; h: Handle
 
 export function JoinCard({ item, h, compact }: { item: JoinItem; h: Handlers; compact?: boolean }) {
   const { competition: c, likers, matches, division } = item;
+  const joined = matches.some((m) => m.step === 'confirmed');
+
   return (
     <CompetitionCard
       competitionId={c.id} name={c.name} days={daysUntil(c.startDate)} h={h}
       kicker={`Tu cherches une team · ${division} · ${formatDate(c.startDate)}`} compact={compact}
-      likers={likers} likeTitle={likersSentence(likers.map((l) => l.name), 'team')} matches={matches}
+      likers={likers} matches={matches}
+      emptyCta="Parcourir des teams"
+      done={joined ? 'Tu es dans la team' : undefined}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  statusRow: { flexDirection: 'row', gap: 10 },
   card: { borderWidth: 1, borderColor: gray.g06, borderRadius: 20, padding: 14, gap: 12, backgroundColor: Colors.white },
   cardTodo: { overflow: 'hidden' }, // coupe la barre gauche aux coins arrondis
-  cardCompact: { padding: 12, gap: 10, borderRadius: 16, backgroundColor: '#fff' },
+  cardCompact: { padding: 12, gap: 10, borderRadius: 16, overflow: 'hidden' },
   bar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 6 },
   badge: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   badgeText: { fontSize: 12, fontWeight: '700' },
-  bold: { fontWeight: '700', color: Colors.ink },
   pressed: { opacity: 0.85 },
-  head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' },
+  countdown: { position: 'absolute', top: 0, right: 14 },
+  flex: { paddingRight: 80 }, // réserve la place du J-xx
   kicker: { fontSize: 12, fontWeight: '600', color: Colors.muted },
   title: { fontFamily: fonts.display, fontSize: 24, fontWeight: '800', textTransform: 'uppercase', color: Colors.ink, marginTop: 4 },
   titleCompact: { fontSize: 22 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   small: { flex: 1, fontSize: 12, fontWeight: '600', color: '#333' },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  hint: { fontSize: 12, color: Colors.muted },
-  open: { fontSize: 14, fontWeight: '700', color: Colors.red },
-  empty: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#BBB', borderRadius: 16, padding: 16, gap: 10 },
-  emptyTitle: { fontSize: 14, fontWeight: '600', color: '#333' },
-  countdown: { position: 'absolute', top: 0, right: 14 },
-  flex: { flex: 1, paddingRight: 80 }, // réserve la place du J-xx, sinon un long titre passe dessous
+  bold: { fontWeight: '700', color: Colors.ink },
+  statusRow: { flexDirection: 'row', gap: 10 },
   compactFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   compactAvatars: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
+  open: { fontSize: 14, fontWeight: '700', color: Colors.red },
+  emptyRow: {
+    flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+    gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: gray.g05,
+  },
+  emptyText: { fontSize: 13, color: Colors.muted },
+  emptyLink: { fontSize: 13, fontWeight: '700', color: Colors.ink },
+  empty: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#BBB', borderRadius: 16, padding: 16, gap: 10 },
+  emptyTitle: { fontSize: 14, fontWeight: '600', color: '#333' },
 });

@@ -10,9 +10,12 @@ const cookieParser = require('cookie-parser');
 const credentials = require('./middleware/credentials');
 const { initSocket } = require('./src/socket');
 
+const MINUTE = 60 * 1000;
 const http = require('http');
 const server = http.createServer(app);
 const apiKeyMiddleware = require('./middleware/apiKeyForNoOriginReq');
+const { Scheduler } = require('./src/models/Scheduler');
+const { expireProposalsService } = require('./src/services/expireProposals.service');
 
 app.use(credentials);
 app.use(cors(corsOptions))  // pour bloquer les requetes CORS
@@ -53,9 +56,13 @@ app.get('/api', (req, res) => {
 
 initSocket(server);
 
+const scheduler = new Scheduler()
+  .add('expireProposals', 5 * MINUTE, expireProposalsService);
+
 const PORT = process.env.PORT || 5001;
 server.listen(PORT, () => {
   console.log(`serveur has started on port ${PORT}`);
+  scheduler.start();
 });
 
 module.exports = app;

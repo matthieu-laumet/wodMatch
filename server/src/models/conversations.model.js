@@ -123,8 +123,17 @@ async function getFirstNames(ids) {
   return new Map(rows.map(r => [r.id, r.first_name]));
 }
 
+async function isLocked(id_conversation) {
+  const { rowCount } = await pool().query(`
+    SELECT 1 FROM wodmatch.conversations c
+    JOIN wodmatch.matches m ON m.id_team = c.id_team AND m.id_user = c.id_user
+    WHERE c.id_conversation = $1
+      AND m.status IN ('declined', 'expired', 'withdrawn', 'closed')`, [id_conversation]);
+  return rowCount > 0;
+}
+
 module.exports = {
   createConversation, canAccess, getParticipantIds, getConversations, getMessages,
   insertMessage, getMessageByClientId, upsertRead, getMessagePushTargets, getFirstNames,
-  updateOneMessage, deleteOneMessage
+  updateOneMessage, deleteOneMessage, isLocked
 };

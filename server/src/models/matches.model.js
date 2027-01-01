@@ -15,7 +15,7 @@ async function getMatchesByTeams(teamIds) {
       WHERE msg.id_conversation = c.id_conversation
       ORDER BY msg.created_at DESC LIMIT 1
     ) lm ON true
-    WHERE m.id_team = ANY($1::int[])
+    WHERE m.id_team = ANY($1::int[]) -- AND m.status IN ('matched', 'proposed', 'on_hold', 'confirmed')
     ORDER BY m.created_at DESC`, [teamIds]);
   return rows;
 }
@@ -26,7 +26,7 @@ async function getMatchesByUser(id_user, compIds) {
     FROM wodmatch.matches m
     JOIN wodmatch.teams t ON t.id_team = m.id_team
     LEFT JOIN wodmatch.conversations c ON c.id_team = m.id_team AND c.id_user = m.id_user
-    WHERE m.id_user = $1 AND m.id_competition = ANY($2::int[])
+    WHERE m.id_user = $1 AND m.id_competition = ANY($2::int[]) -- AND m.status IN ('matched', 'proposed', 'on_hold', 'confirmed')
     ORDER BY m.created_at DESC`, [id_user, compIds]);
   return rows;
 }
@@ -36,7 +36,7 @@ async function getProposableMatch({ id_match, id_user }, db) {
     SELECT m.id_match, m.id_team, m.id_user, m.id_slot, m.id_competition
     FROM wodmatch.matches m
     JOIN wodmatch.teams t ON t.id_team = m.id_team
-    WHERE m.id_match = $1 AND t.created_by = $2 AND t.status = 'open' AND m.status = 'matched'
+    WHERE m.id_match = $1 AND t.created_by = $2 AND t.status = 'open' AND m.status IN ('matched', 'removed')
     FOR UPDATE OF m`, [id_match, id_user]);
   return rows[0] ?? null;
 }
@@ -84,8 +84,11 @@ async function getDeclinableMatch({ id_match, id_user }, db) {
   return rows[0] ?? null;
 }
 
-async function setProposalEnded({ id_match, status }, db) {
-  await db.query(`UPDATE wodmatch.matches SET status = $2 WHERE id_match = $1`, [id_match, status]);
+async function setProposalEnded({ id_match, status, closed_reason = null }, db) {
+  const { rowCount } = await db.query(
+    `UPDATE wodmatch.matches SET status = $2, closed_reason = $3 WHERE id_match = $1`,
+    [id_match, status, closed_reason]);
+  return rowCount;
 }
 
 async function releaseHeldMatches({ id_user, id_competition }, db) {
@@ -112,7 +115,41 @@ async function setMatchMatched({ id_match }, db) {
     WHERE id_match = $1`, [id_match]);
 }
 
+async function getExpiredProposals({ hours }) {
+  const { rows } = await pool().query(`
+    SELECT id_match FROM wodmatch.matches
+    WHERE status = 'proposed' AND proposed_at < now() - make_interval(hours => $1)
+    ORDER BY proposed_at
+    LIMIT 200`, [hours]);
+  return rows;
+}
+
+async function lockExpiredProposal({ id_match, hours }, db) {
+  const { rows } = await db.query(`
+    SELECT m.id_match, m.id_team, m.id_user, m.id_competition, t.created_by
+    FROM wodmatch.matches m
+    JOIN wodmatch.teams t ON t.id_team = m.id_team
+    WHERE m.id_match = $1 AND m.status = 'proposed'
+      AND m.proposed_at < now() - make_interval(hours => $2)
+    FOR UPDATE OF m SKIP LOCKED`, [id_match, hours]);
+  return rows[0] ?? null;
+}
+
+async function setMatchRemoved({ id_team, id_user }, db) {
+  await db.query(`
+    UPDATE wodmatch.matches SET status = 'removed'
+    WHERE id_team = $1 AND id_user = $2 AND status = 'confirmed'`, [id_team, id_user]);
+}
+
+async function reopenClosedMatches({ id_user, id_competition }, db) {
+  await db.query(`
+    UPDATE wodmatch.matches SET status = 'matched', closed_reason = NULL
+    WHERE id_user = $1 AND id_competition = $2
+      AND status = 'closed' AND closed_reason = 'joined_other_team'`, [id_user, id_competition]);
+}
+
 module.exports = { 
   getMatchesByTeams, getMatchesByUser, getProposableMatch, findFreeSlot, countFreeSlot, setMatchProposed, holdOtherMatches,
-  getDeclinableMatch, setProposalEnded, releaseHeldMatches, getCancellableMatch, setMatchMatched
+  getDeclinableMatch, setProposalEnded, releaseHeldMatches, getCancellableMatch, setMatchMatched,
+  getExpiredProposals, lockExpiredProposal, setMatchRemoved, reopenClosedMatches
 };

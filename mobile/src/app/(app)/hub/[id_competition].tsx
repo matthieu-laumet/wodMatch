@@ -49,9 +49,10 @@ export default function HubDetail() {
   const rMatches = recruit?.matches ?? [];
   const rActive = rMatches.filter((m) => ['matched', 'on_hold'].includes(step(m)));
   const rProposed = rMatches.filter((m) => step(m) === 'proposed');
-  const rConfirmed = rMatches.filter((m) => step(m) === 'confirmed');
   const proposedBySlot = new Map(rProposed.map((m) => [m.idSlot, m]));
   const targetIdx = slots.findIndex((s) => s.filledBy === null && !proposedBySlot.has(s.id));
+  const members = slots.filter((s) => s.member);
+  const isComplete = !!recruit && slots.every((s) => s.filledBy !== null);
 
   const jMatches = join?.matches ?? [];
   const jProposed = jMatches.filter((m) => step(m) === 'proposed');
@@ -127,7 +128,7 @@ export default function HubDetail() {
             </Text>
           </View>
 
-          {recruit && (
+          {(recruit && !isComplete) && (
             <View style={styles.slots} onLayout={(e) => setSlotsW(e.nativeEvent.layout.width)}>
               {slotsW > 0 &&
                 slots.map((s, i) => {
@@ -148,7 +149,7 @@ export default function HubDetail() {
                     >
                       {filled ? (
                         <>
-                          <SquareAvatar person={s.isOwner && me ? me : { name: 'M' }} />
+                          <SquareAvatar person={s.isOwner && me ? me : s.member ?? { name: '?' }} />
                           {s.isOwner && <View style={styles.ownerDot} />}
                         </>
                       ) : pending ? (
@@ -178,7 +179,7 @@ export default function HubDetail() {
 
         <View style={styles.body}>
           {/* ===== JE RECRUTE : à traiter (bandeau) ===== */}
-          {candidates.length > 0 && (
+          {!isComplete && candidates.length > 0 && (
             <View style={styles.block}>
               <View style={styles.headRow}>
                 <Text style={styles.title}>Likes reçus</Text>
@@ -249,7 +250,7 @@ export default function HubDetail() {
           {rActive.length > 0 && (
             <View style={styles.block}>
               <View style={{ ...styles.headRow, marginTop: candidates.length ? 12 : 0 }}>
-                <Text style={styles.title}>Messages</Text>
+                <Text style={styles.title}>Messages Actifs</Text>
                 <Badge n={rActive.length} />
               </View>
               <View style={styles.msgList}>
@@ -279,7 +280,7 @@ export default function HubDetail() {
                   );
                 })}
               </View>
-              {freeSlots === 0 && (
+              {!isComplete && freeSlots === 0 && (
                 <Text style={styles.note}>
                   Des propositions sont déjà en attente pour toutes les places disponibles de cette équipe.
                 </Text>
@@ -292,19 +293,22 @@ export default function HubDetail() {
             </View>
           )}
 
-          {rConfirmed.length > 0 && (
+          {isComplete && (
             <View style={styles.block}>
-              <View style={styles.head}>
-                <Text style={styles.title}>Intégrés</Text>
-              </View>
-              {rConfirmed.map((m) => (
-                <View key={m.id} style={[styles.card, styles.row]}>
-                  <RingAvatar person={m} kind="match" size={52} />
+              <Text style={styles.title}>Ma team de choc</Text>
+              {members.map((s) => (
+                <Pressable
+                  key={String(s.filledBy)}
+                  style={[styles.card, styles.row]}
+                  disabled={s.isOwner}
+                  onPress={() => openProfile(s.member!.id)}
+                >
+                  <RingAvatar person={s.isOwner && me ? me : s.member!} kind="match" size={52} />
                   <View style={styles.flex}>
-                    <Text style={styles.nameSmall}>{m.name}</Text>
-                    <Text style={styles.sub}>Dans la team</Text>
+                    <Text style={styles.nameSmall}>{s.member!.name}</Text>
+                    <Text style={styles.sub}>{s.isOwner ? 'Toi · capitaine' : 'Athlète incroyable'}</Text>
                   </View>
-                </View>
+                </Pressable>
               ))}
             </View>
           )}
@@ -391,6 +395,9 @@ export default function HubDetail() {
 }
 
 const styles = StyleSheet.create({
+  completeBanner: { backgroundColor: hub.match, borderRadius: 16, padding: 16, alignItems: 'center' },
+  completeText: { fontSize: 16, fontWeight: '800', color: Colors.white },
+
   slotPending: { borderColor: AMBER, borderStyle: 'dashed' },
   pendingAvatar: { ...StyleSheet.absoluteFill, opacity: 0.4 },
   pendingText: {
